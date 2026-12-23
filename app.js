@@ -2108,14 +2108,15 @@ const fishQ = (id) => (fishPick[id] && sellIn(id, fishPick[id])) || fishSell(id)
 const FISH_RR = 0.152; // возврат при готовке в городе без бонуса
 function fishMktCell(id, c, useC, topC) {
   const o = sellIn(id, c), b = liveOf(id, c, "buy"), hs = histStats(id, c), vol = hs ? hs.vol : NaN;
-  const ord = b && b.age <= maxAge() ? `ордер ${fmt(b.p)}` : "";
-  const vtxt = isFinite(vol) ? `~${vol >= 10000 ? nf0.format(Math.round(vol / 1000)) + " тыс." : nf0.format(vol)}/день` : "";
-  const sub = [vtxt, ord].filter(Boolean).map((x) => `<span>${x}</span>`).join("");
+  const kfmt = (v) => (v >= 10000 ? nf0.format(Math.round(v / 1000)) + "к" : nf0.format(v));
+  const ord = b && b.age <= maxAge() ? `<span title="Лучший ордер на покупку">ор. ${fmt(b.p)}</span>` : "";
+  const vtxt = isFinite(vol) ? `<span title="Продаётся в день, в среднем за неделю">${kfmt(vol)}/д</span>` : "";
+  const sub = [vtxt, ord].filter(Boolean).join(`<i class="fm-dot">·</i>`);
   const base = `tabindex="0" data-fp="1" data-i="${esc(id)}" data-c="${esc(c)}" data-side="sell"`;
   if (!o) return `<td class="pp na" ${base} data-v="" data-nopick="1" title="${esc(`${c}: продающих лотов нет. Двойной клик — вписать свою цену`)}"><span class="qc pp-v">—</span>${sub ? `<small class="fm-sub">${sub}</small>` : ""}</td>`;
   const tip = `${c}: ${fmt(o.price)} — ${o.src === "cap" ? "живой лот дороже обычных сделок, берём P80 за неделю" : o.src === "hist" ? "живого лота нет, P80 сделок за неделю" : "живой лот"}${PP_TIP}`;
   return `<td class="pp${c === useC ? " use" : ""}${c === topC ? " top" : ""}" ${base} data-v="${Math.round(o.price)}" data-man="${o.manual ? 1 : ""}" title="${esc(tip)}">`
-    + `<span class="qc pp-v"><b>${fmt(o.price)}${o.manual ? MSTAR : ""}</b><small class="qa${o.src === "cap" || o.src === "hist" ? " est" : ""}">${srcAge(o)}</small></span>${sub ? `<small class="fm-sub">${sub}</small>` : ""}</td>`;
+    + `<span class="qc pp-v"><b>${fmt(o.price)}${o.manual ? MSTAR : ""}</b><small class="qa${o.src === "cap" || o.src === "hist" ? " est" : ""}">${o.src === "hist" ? "мед." : srcAge(o).replace(/^★ /, "")}</small></span>${sub ? `<small class="fm-sub">${sub}</small>` : ""}</td>`;
 }
 function fishChoose(el) { if (el.dataset.nopick) return; fishPick[el.dataset.i] = el.dataset.c; renderFish(); }
 function bindFishPick(root) {
@@ -2151,25 +2152,31 @@ function renderFish() {
   }
   t += `</tbody></table>`;
   const picked = Object.keys(fishPick).length;
-  // 2) соусы: выгода сверх продажи рыбы и водорослей, в пересчёте на 1 разделанную рыбу
+  // 2) что выгоднее сделать с 1 000 разделанной рыбы: продать как есть (с водорослями, которые ушли бы на соус) или сварить соус
+  const N = 1000, rawVal = N * cp + (N / 15) * wp;
   const ss = SAUCES.map(([id, n, w]) => {
-    const o = fishQ(id), inp = (n * cp + w * wp) * (1 - rr), d = o ? o.price - inp : NaN;
-    return { id, n, w, o, inp, d, perFish: d / (n * (1 - rr)) };
+    const o = fishQ(id), cnt = N / (n * (1 - rr)), val = o ? cnt * o.price : NaN;
+    const inp = (n * cp + w * wp) * (1 - rr), d = o ? o.price - inp : NaN;
+    return { id, n, w, o, cnt, val, gain: val - rawVal, d, perFish: d / (n * (1 - rr)) };
   });
   const bestPF = Math.max(...ss.map((x) => (isFinite(x.perFish) ? x.perFish : -Infinity)));
-  const sauceRows = ss.map((x) => `<div class="b-line fs-line"><span class="b-lbl">${fishIcon(x.id, 34)} <span>${esc(itemLabel(x.id))}<small class="age"> ${x.n} рыбы + ${x.w} водор.</small></span></span>`
-    + `<span class="b-where">${x.o ? `${cityHtml(x.o.city)}<span class="age">${fmt(x.o.price)} · ${srcAge(x.o)}${isFinite(x.o.vol) ? ` · ~${nf0.format(x.o.vol)}/день` : ""}</span>` : `<span class="empty">нет цены</span>`}</span>`
-    + `<span class="fs-v"><b class="b-val ${isFinite(x.d) ? (x.d > 0 ? "pos" : "neg") : ""}">${isFinite(x.d) ? fmtSigned(x.d) : "—"}</b>`
-    + `<small class="${isFinite(x.perFish) && x.perFish === bestPF && bestPF > 0 ? "fs-best" : "age"}">${isFinite(x.perFish) ? `${fmtSigned(x.perFish)} на рыбу` : ""}</small></span></div>`).join("");
-  const best = ss.find((x) => x.perFish === bestPF && bestPF > 0);
+  const opt = (icon, name, sub, where, val, gain, win) => `<div class="b-line fs-line${win ? " fs-win" : ""}"><span class="b-lbl">${icon} <span>${name}<small class="age"> ${sub}</small></span></span>`
+    + `<span class="b-where">${where}</span><span class="fs-v"><b class="b-val">${isFinite(val) ? fmtBig(val).replace(/^\+/, "") : "—"}</b>`
+    + `<small class="${gain == null ? "age" : gain > 0 ? "pos" : "neg"}">${gain == null ? "база для сравнения" : isFinite(gain) ? `${fmtSigned(gain / 1000)} тыс. к продаже` : ""}</small></span></div>`;
+  const qTxt = (o) => (o ? `${cityHtml(o.city)}<span class="age">${fmt(o.price)} · ${srcAge(o)}${isFinite(o.vol) ? ` · ~${nf0.format(o.vol)}/день` : ""}</span>` : `<span class="empty">нет цены</span>`);
+  const winGain = Math.max(0, ...ss.map((x) => (isFinite(x.gain) ? x.gain : -Infinity)));
+  const sauceRows = opt(fishIcon(CHOPS, 34), "Продать как есть", `${nf0.format(N)} рыбы + ${nf0.format(Math.round(N / 15))} водор.`,
+      `${chops ? `рыба ${cityHtml(chops.city)} <span class="age">${fmt(cp)}</span>` : "рыба —"}${own ? "" : weed ? ` · водоросли ${cityHtml(weed.city)} <span class="age">${fmt(wp)}</span>` : ""}`, rawVal, null, winGain <= 0)
+    + ss.map((x) => opt(fishIcon(x.id, 34), esc(itemLabel(x.id)), `${nf1.format(x.cnt)} шт. · по ${x.n} рыбы + ${x.w} водор.`, qTxt(x.o), x.val, x.gain, winGain > 0 && x.gain === winGain)).join("");
+  const best = winGain > 0 ? ss.find((x) => x.gain === winGain) : null;
   $("f-widgets").innerHTML = `<div class="panel widget fm-panel"><div class="w-head"><span class="k">Цены по городам — продажа своим лотом</span>${picked ? `<button type="button" class="btn ghost" data-fpreset>↺ Сбросить выбор</button>` : ""}</div>
       <div class="fm-desk">${t}</div><div class="fm-mob">${mm}</div>
       ${MARK_LEGEND}<p class="k" style="margin:0">Под ценой — сколько продаётся в день и лучший ордер на покупку. «P80» и «медиана» — живого лота нет или он дороже обычных сделок, цена по истории. Клик по цене — считать соус по этому городу, двойной клик — вписать свою.</p></div>
-    <div class="panel widget fm-panel"><div class="w-head"><span class="k">Какой соус выгоднее</span>
+    <div class="panel widget fm-panel"><div class="w-head"><span class="k">Что выгоднее сделать с ${nf0.format(N)} разделанной рыбы</span>
       <div class="fs-segs"><div class="seg" role="group" aria-label="Водоросли"><button type="button" data-weed="market" aria-pressed="${!own}" title="Водоросли по рыночной цене">водоросли по рынку</button><button type="button" data-weed="own" aria-pressed="${own}" title="Свои водоросли, не считать">свои</button></div>
       <div class="seg" role="group" aria-label="Возврат при готовке"><button type="button" data-frr="0" aria-pressed="${!rr}">без возврата</button><button type="button" data-frr="1" aria-pressed="${!!rr}" title="Возврат ресурсов при готовке в городе без бонуса">возврат 15,2%</button></div></div></div>
       <div class="b-list inset">${sauceRows}</div>
-      <p class="k" style="margin:0">Справа — сколько серебра даёт 1 соус сверх продажи рыбы и водорослей, которые на него уходят, и то же на 1 разделанную рыбу. Рецепты одинаковые по пропорции (15 рыбы на 1 водоросль), поэтому сравнивать соусы честно именно на 1 рыбу.${best ? ` Сейчас выгоднее всего — <b>${esc(itemLabel(best.id))}</b>: ${fmtSigned(best.perFish)} на каждую рыбу, это ${fmtSigned(best.perFish * 1000)} на 1 000 рыбы.` : ""} Разделанная рыба — ${chops ? `${fmt(cp)} (${esc(chops.city)})` : "нет цены"}, водоросли — ${own ? "свои" : weed ? `${fmt(wp)} (${esc(weed.city)})` : "нет цены"}.</p></div>`;
+      <p class="k" style="margin:0">Справа — сколько серебра выйдет, если продать своим лотом по ценам из таблицы. Все рецепты в одной пропорции — 15 рыбы на 1 водоросль, поэтому соусы сравниваются на одинаковом сырье.${best ? ` Выгоднее всего сейчас — <b>${esc(itemLabel(best.id))}</b>: ${fmtSigned(best.gain / 1000)} тыс. на каждую 1 000 рыбы против продажи как есть.` : " Сейчас выгоднее продать рыбу и водоросли как есть."} Цены рыбы и водорослей — из города, выделенного в таблице: если ты продаёшь их в другом городе, кликни по нему. С возвратом при готовке часть рыбы возвращается, поэтому соусов выходит больше.</p></div>`;
   $("f-widgets").querySelectorAll("[data-weed]").forEach((b) => b.addEventListener("click", () => { S.fishWeed = b.dataset.weed; save(); renderFish(); }));
   $("f-widgets").querySelectorAll("[data-frr]").forEach((b) => b.addEventListener("click", () => { S.fishRR = b.dataset.frr === "1"; save(); renderFish(); }));
   bindFishPick($("f-widgets"));
