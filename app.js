@@ -2109,7 +2109,8 @@ const FISH_RR = 0.152; // возврат при готовке в городе �
 function fishMktCell(id, c, useC, topC) {
   const o = sellIn(id, c), b = liveOf(id, c, "buy"), hs = histStats(id, c), vol = hs ? hs.vol : NaN;
   const ord = b && b.age <= maxAge() ? `ордер ${fmt(b.p)}` : "";
-  const sub = [isFinite(vol) ? `~${nf0.format(vol)}/день` : "", ord].filter(Boolean).join(" · ");
+  const vtxt = isFinite(vol) ? `~${vol >= 10000 ? nf0.format(Math.round(vol / 1000)) + " тыс." : nf0.format(vol)}/день` : "";
+  const sub = [vtxt, ord].filter(Boolean).map((x) => `<span>${x}</span>`).join("");
   const base = `tabindex="0" data-fp="1" data-i="${esc(id)}" data-c="${esc(c)}" data-side="sell"`;
   if (!o) return `<td class="pp na" ${base} data-v="" data-nopick="1" title="${esc(`${c}: продающих лотов нет. Двойной клик — вписать свою цену`)}"><span class="qc pp-v">—</span>${sub ? `<small class="fm-sub">${sub}</small>` : ""}</td>`;
   const tip = `${c}: ${fmt(o.price)} — ${o.src === "cap" ? "живой лот дороже обычных сделок, берём P80 за неделю" : o.src === "hist" ? "живого лота нет, P80 сделок за неделю" : "живой лот"}${PP_TIP}`;

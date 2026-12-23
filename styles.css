@@ -1042,3 +1042,11 @@ button.var.top,.det-b button.ws.top,.pdet .ws.pp.top{box-shadow:inset 0 0 0 1.5p
   .fmx-m td .qc{flex-direction:row;align-items:baseline;gap:6px;padding:3px 8px}
   .fmx-m td .fm-sub{order:-1;margin:0;padding:0;text-align:left;flex:1}
 }
+/* рыба: таблица по городам помещается в панель — столбцы равные, подписи в две строки */
+.fm-desk{overflow-x:auto}
+.fmx:not(.fmx-m){table-layout:fixed;min-width:720px}
+.fmx:not(.fmx-m) thead th:first-child{width:190px}
+.fmx td .fm-sub span{display:block;white-space:nowrap}
+.fmx:not(.fmx-m) tbody th{white-space:normal}
+.fmx:not(.fmx-m) .fm-n span{line-height:1.25}
+@media (max-width:760px){.fmx-m td .fm-sub span{display:inline}.fmx-m td .fm-sub span+span::before{content:" · "}}
