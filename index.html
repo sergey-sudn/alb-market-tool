@@ -134,14 +134,17 @@
     <section class="view" id="view-fish" role="tabpanel" aria-labelledby="tab-fish" hidden>
       <div class="head head-row">
         <div>
-          <h1>Рыба: продать или разделать</h1>
-          <p class="sub">Сколько стоит рыба целиком и сколько выйдет, если разделать её у мясника. Обе цены — продажа своим лотом в лучшем городе из «продаю», налог одинаковый, поэтому сравниваем как есть.</p>
+          <h1>Рыба и соусы</h1>
+          <p class="sub">Цены разделанной рыбы, водорослей и соусов по городам, какой соус выгоднее варить и что делать с целой рыбой — продать или разделать у мясника. Все цены — продажа своим лотом, налог одинаковый, поэтому сравниваем как есть.</p>
         </div>
         <div class="tool-btns"><button class="btn ghost" type="button" data-reload="fish">Обновить</button></div>
       </div>
       <div class="grid2" id="f-widgets"></div>
-      <div class="tablebox panel desk"><table class="grid fish" id="f-table"></table></div>
-      <div class="cards mob" id="f-cards"></div>
+      <details class="fish-fold" id="f-fold">
+        <summary class="panel">Рыба целиком: продать или разделать</summary>
+        <div class="tablebox panel desk"><table class="grid fish" id="f-table"></table></div>
+        <div class="cards mob" id="f-cards"></div>
+      </details>
     </section>
 
     <!-- ЗЕЛЬЯ -->
