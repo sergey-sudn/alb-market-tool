@@ -42,6 +42,9 @@ function matId(f, t, e = 0) {
 }
 function itemLabel(id) {
   if (typeof RU_NAMES !== "undefined" && RU_NAMES[id]) return RU_NAMES[id];
+  // зачарованная еда: «Омлет с беконом .1»
+  const en = /^(.+_MEAL_.+)@(\d)$/.exec(id);
+  if (en) return `${itemLabel(en[1])} .${en[2]}`;
   const m = /^T(\d)_([A-Z]+)(?:_LEVEL(\d)@\d)?$/.exec(id);
   if (!m) return id;
   const [, t, base, e] = m;
@@ -69,7 +72,7 @@ const DEF = {
   buyC: ["Bridgewatch", "Martlock", "Thetford", "Fort Sterling", "Lymhurst"], sellC: ["Bridgewatch", "Martlock", "Thetford", "Fort Sterling", "Lymhurst"],
   rrr: "0.367", rrrc: 36.7, fee: "0.065", food: 0, margin: 10, buffer: 5, order: true, m: [2, 4, 8],
   bonusFam: "", bonusPct: 10, relist: 0,
-  tabs: { pot: false, fish: false, fav: false }, // дополнительные вкладки — по умолчанию скрыты
+  tabs: { pot: false, meal: false, fish: false, fav: false }, // дополнительные вкладки — по умолчанию скрыты
 };
 const S = {
   settings: { ...DEF, m: [...DEF.m] },
@@ -77,6 +80,8 @@ const S = {
   pFams: ["stone", "fiber"], pTiers: [5, 6, 7, 8], pKind: "all", pEnchs: [0], pMode: "order", pMat: "resale", pItem: null,
   rFams: [...FAMS], rTiers: [5, 6, 7, 8], rEnchs: [0], rOnlyPlus: false, rSort: "margin", rTop: "margin", shopStacks: 1, limits: {},
   cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false,
+  // «Еда»: mealFee — плата на станке за 100 еды, mealVol — прятать блюда с продажами меньше этого числа в день
+  mealWhere: "caer", mealFocus: false, mealPlus: false, mealTiers: [1, 2, 3, 4, 5, 6, 7, 8], mealEnchs: [0, 1, 2, 3], mealSort: "margin", mealDir: -1, mealTop: "margin", mealFav: false, mealFee: "500", mealVol: "100",
   // избранное и цены, введённые вручную: manual["сервер|id"][город] = { s: [цена лота, время], b: [цена ордера, время] }
   fav: [], manual: {}, favInc: "ask", favSide: "both", favKind: "all", favTiers: [2, 3, 4, 5, 6, 7, 8], favMan: false, favTol: "", roadHist: [],
   jf: { type: "buy", cycle: "new", f: "stone", t: 6, e: 0, what: "raw", city: "Bridgewatch", order: true, fee: "0.065" },
@@ -84,7 +89,7 @@ const S = {
 for (const f of FAMS) S.calc[f] = emptyCalc();
 function emptyCalc() { const o = {}; for (const t of REFINE_TIERS) o[t] = { raw: null, prev: null, sell: null, own: false, note: {} }; return o; }
 
-const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
+const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved) {
@@ -121,11 +126,15 @@ S.rTiers = clean(S.rTiers, REFINE_TIERS, [5, 6, 7, 8]);
 S.potTiers = clean(S.potTiers, [2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8]);
 if (!["margin", "profit", "vol"].includes(S.potSort)) S.potSort = "margin";
 if (S.potDir !== 1) S.potDir = -1;
+S.mealTiers = clean(S.mealTiers, [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]);
+S.mealEnchs = clean(S.mealEnchs, [0, 1, 2, 3], [0, 1, 2, 3]);
+if (!["margin", "profit", "vol"].includes(S.mealSort)) S.mealSort = "margin";
+if (S.mealDir !== 1) S.mealDir = -1;
 if (!Array.isArray(S.fav)) S.fav = [];
 S.fav = [...new Set(S.fav.filter((x) => typeof x === "string"))];
 if (!S.manual || typeof S.manual !== "object" || Array.isArray(S.manual)) S.manual = {};
 if (!["ask", "yes", "no"].includes(S.favInc)) S.favInc = "ask";
-if (!["all", "raw", "mat", "pot", "ing", "fish"].includes(S.favKind)) S.favKind = "all";
+if (!["all", "raw", "mat", "pot", "meal", "ing", "fish"].includes(S.favKind)) S.favKind = "all";
 S.favTiers = clean(S.favTiers, [2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8]);
 // ручные цены старше недели уже ни на что не влияют — чистим
 for (const [k, cities] of Object.entries(S.manual)) {
@@ -209,7 +218,8 @@ function setStatus(long, short = "", state = "") {
 }
 // шапка: если всё не влезает (7 вкладок на ноутбуке), прячем по очереди — текст статуса, подпись «Условий», переключатель темы
 // (тема есть и в «Условиях»). Иначе элементы наезжают друг на друга
-const BAR_STEPS = ["b1", "b2", "b3"];
+// b4 — вкладки теснее, b5 — вкладки прокручиваются вбок
+const BAR_STEPS = ["b1", "b2", "b3", "b4", "b5"];
 function fitBar() {
   const bar = document.querySelector(".bar"), end = bar && bar.querySelector(".bar-end"); if (!end) return;
   bar.classList.remove(...BAR_STEPS);
@@ -1980,6 +1990,7 @@ function rerenderAll() {
   if (S.view === "journal") renderJournal();
   if (S.view === "fish") renderFish();
   if (S.view === "pot") renderPot();
+  if (S.view === "meal") renderMeal();
   if (S.view === "fav") renderFav();
   renderTicker();
 }
@@ -2028,7 +2039,7 @@ function bindSettings() {
   $("open-settings").addEventListener("click", () => { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); });
   dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
   document.querySelectorAll("[data-theme-set]").forEach((b) => b.addEventListener("click", () => setTheme(b.dataset.themeSet)));
-  document.querySelectorAll("[data-reload]").forEach((b) => b.addEventListener("click", () => ({ prices: openPrices, fish: openFish, pot: openPot, fav: openFav, bm: openBm }[b.dataset.reload] || openRefine)(true)));
+  document.querySelectorAll("[data-reload]").forEach((b) => b.addEventListener("click", () => ({ prices: openPrices, fish: openFish, pot: openPot, meal: openMeal, fav: openFav, bm: openBm }[b.dataset.reload] || openRefine)(true)));
   document.querySelectorAll("[data-open-sheet]").forEach((b) => b.addEventListener("click", () => openSheet(b.dataset.openSheet)));
   document.querySelectorAll("[data-close-sheet]").forEach((b) => b.addEventListener("click", closeSheet));
   $("scrim").addEventListener("click", closeSheet);
@@ -2083,7 +2094,7 @@ function fishIcon(id, size = 40) {
   const local = `images/items/${id.replace("@", "_")}.webp`, remote = `https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=128&amp;quality=1`;
   return `<span class="ic t${t}" style="--s:${size}px;--tc:var(--t${t})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c3-4 7-6 11-6 3 0 5 2 7 6-2 4-4 6-7 6-4 0-8-2-11-6z"/></svg>`
     + `<img src="${local}" data-remote="${remote}" alt="" loading="lazy" decoding="async" onload="this.previousElementSibling&&this.previousElementSibling.tagName==='svg'&&this.previousElementSibling.remove()" onerror="if(this.dataset.remote){this.src=this.dataset.remote;this.dataset.remote=''}else this.remove()">`
-    + (t ? `<span class="tier">T${t}</span>` : "") + `</span>`;
+    + (t ? `<span class="tier">T${t}${id.includes("_MEAL_") && id.includes("@") ? "." + id.split("@")[1] : ""}</span>` : "") + `</span>`;
 }
 // цена продажи своим лотом в лучшем городе из «продаю» — как в «Переработке»
 const fishSell = (id) => pickSell(id);
@@ -2208,40 +2219,60 @@ async function openFish(force = false) {
   if (S.view === "fish") renderFish();
 }
 
-// ---------- вкладка «Зелья» ----------
+// ---------- вкладки «Зелья» и «Еда» ----------
+// Устроены одинаково: функции ниже принимают вид крафта K (CR.pot или CR.meal) с его рецептами, возвратом и подписями
 // Рецепты — из игровых данных: [id, фокус за крафт, зелий за крафт, [[ингредиент, кол-во]…]]
 const POTS = [["T2_POTION_HEAL",56,5,[["T2_AGARIC",8]]],["T2_POTION_ENERGY",56,5,[["T2_AGARIC",8]]],["T3_POTION_REVIVE",56,5,[["T3_COMFREY",8]]],["T3_POTION_STONESKIN",56,5,[["T3_COMFREY",8]]],["T3_POTION_SLOWFIELD",56,5,[["T3_COMFREY",8]]],["T3_POTION_ACID",56,10,[["T3_ALCHEMY_RARE_DIREBEAR",1],["T3_COMFREY",16]]],["T3_POTION_MOB_RESET",56,10,[["T3_ALCHEMY_RARE_PANTHER",1],["T3_COMFREY",16]]],["T5_POTION_MOB_RESET",294,10,[["T5_ALCHEMY_RARE_PANTHER",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T2_AGARIC",12]]],["T7_POTION_MOB_RESET",1272,10,[["T7_ALCHEMY_RARE_PANTHER",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T3_COMFREY",72],["T2_AGARIC",36],["T7_ALCOHOL",36]]],["T3_POTION_CLEANSE2",56,10,[["T3_ALCHEMY_RARE_ENT",1],["T3_COMFREY",16]]],["T5_POTION_CLEANSE2",298,10,[["T5_ALCHEMY_RARE_ENT",1],["T5_TEASEL",48],["T3_COMFREY",24],["T4_BUTTER",12]]],["T7_POTION_CLEANSE2",1283,10,[["T7_ALCHEMY_RARE_ENT",1],["T7_MULLEIN",144],["T4_BURDOCK",72],["T3_COMFREY",72],["T6_BUTTER",36],["T7_ALCOHOL",36]]],["T5_POTION_ACID",294,10,[["T5_ALCHEMY_RARE_DIREBEAR",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T4_MILK",12]]],["T7_POTION_ACID",1296,10,[["T7_ALCHEMY_RARE_DIREBEAR",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T6_ALCOHOL",72],["T6_MILK",36],["T7_ALCOHOL",36]]],["T4_POTION_BERSERK",56,10,[["T3_ALCHEMY_RARE_WEREWOLF",1],["T4_BURDOCK",16]]],["T6_POTION_BERSERK",298,10,[["T5_ALCHEMY_RARE_WEREWOLF",1],["T6_FOXGLOVE",48],["T2_AGARIC",24],["T6_ALCOHOL",12]]],["T8_POTION_BERSERK",1307,10,[["T7_ALCHEMY_RARE_WEREWOLF",1],["T8_YARROW",144],["T3_COMFREY",72],["T6_ALCOHOL",72],["T7_ALCOHOL",36],["T8_ALCOHOL",36]]],["T8_POTION_CLEANSE",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_COOLDOWN",84,5,[["T4_BURDOCK",8],["T3_COMFREY",4]]],["T6_POTION_COOLDOWN",378,5,[["T6_FOXGLOVE",24],["T5_TEASEL",12],["T3_COMFREY",12],["T6_MILK",6]]],["T8_POTION_COOLDOWN",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_ENERGY",210,5,[["T4_BURDOCK",24],["T4_MILK",6]]],["T6_POTION_ENERGY",768,5,[["T6_FOXGLOVE",72],["T6_MILK",18],["T6_ALCOHOL",18]]],["T4_POTION_GATHER",61,10,[["T3_ALCHEMY_RARE_ELEMENTAL",1],["T4_BUTTER",16]]],["T6_POTION_GATHER",310,10,[["T5_ALCHEMY_RARE_ELEMENTAL",1],["T6_BUTTER",48],["T6_FOXGLOVE",24],["T5_TEASEL",12]]],["T8_POTION_GATHER",1319,10,[["T7_ALCHEMY_RARE_ELEMENTAL",1],["T8_BUTTER",144],["T8_YARROW",72],["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T8_ALCOHOL",36]]],["T4_POTION_HEAL",210,5,[["T4_BURDOCK",24],["T3_EGG",6]]],["T6_POTION_HEAL",768,5,[["T6_FOXGLOVE",72],["T5_EGG",18],["T6_ALCOHOL",18]]],["T4_POTION_LAVA",56,10,[["T3_ALCHEMY_RARE_IMP",1],["T4_MILK",16]]],["T6_POTION_LAVA",294,10,[["T5_ALCHEMY_RARE_IMP",1],["T6_MILK",48],["T6_FOXGLOVE",24],["T3_EGG",12]]],["T8_POTION_LAVA",1272,10,[["T7_ALCHEMY_RARE_IMP",1],["T8_MILK",144],["T8_YARROW",72],["T7_MULLEIN",72],["T5_EGG",36],["T8_ALCOHOL",36]]],["T4_POTION_LIFEWARD",56,10,[["T4_ALCHEMY_RARE_DRAGONAREA",1],["T4_BURDOCK",16]]],["T6_POTION_LIFEWARD",294,10,[["T6_ALCHEMY_RARE_DRAGONAREA",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T2_AGARIC",12]]],["T8_POTION_LIFEWARD",1296,10,[["T8_ALCHEMY_RARE_DRAGONAREA",1],["T8_YARROW",144],["T7_MULLEIN",72],["T5_TEASEL",72],["T2_AGARIC",36],["T8_ALCOHOL",36]]],["T5_POTION_REVIVE",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_REVIVE",1020,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_SLOWFIELD",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_SLOWFIELD",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_STONESKIN",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T4_MILK",6]]],["T7_POTION_STONESKIN",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T6_MILK",18],["T7_ALCOHOL",18]]],["T4_POTION_TORNADO",56,10,[["T3_ALCHEMY_RARE_EAGLE",1],["T4_BURDOCK",16]]],["T6_POTION_TORNADO",294,10,[["T5_ALCHEMY_RARE_EAGLE",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T3_EGG",12]]],["T8_POTION_TORNADO",1296,10,[["T7_ALCHEMY_RARE_EAGLE",1],["T8_YARROW",144],["T7_MULLEIN",72],["T7_ALCOHOL",72],["T5_EGG",36],["T8_ALCOHOL",36]]]];
 // возврат при алхимии: Брецилиэн даёт +15% к крафту зелий (бонус производства 0,18 + 0,15), фокус — ещё +0,59
 const POT_RRR = { brec: [0.248, 0.479], city: [0.152, 0.435] };
-// редкие алхимические ингредиенты (с монстров) в возврат не считаем — не уверены, что они возвращаются
-const isRareAlch = (id) => id.includes("_ALCHEMY_RARE_");
+// еда: +15% даёт только Карлеон (craftingmodifiers.json)
+const MEAL_RRR = { caer: [0.248, 0.479], city: [0.152, 0.435] };
+// редкие алхимические ингредиенты и авалонская энергия при крафте не возвращаются (в рецептах maxreturnamount = 0)
+const isRareAlch = (id) => id.includes("_ALCHEMY_RARE_") || MEAL_NORET.includes(id);
 const potTier = (id) => +id[1];
-const POT_TIERS = [2, 3, 4, 5, 6, 7, 8];
-// сортировка таблицы зелий: по марже, прибыли с 1 шт. или объёму продаж в день
-const POT_SORT = { margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) => (isFinite(r.sell.vol) ? r.sell.vol : -1) };
-const potIds = () => [...new Set(POTS.flatMap(([id, , , ing]) => [id, ...ing.map((x) => x[0])]))];
-// свой выбор городов в деталях зелья: potPick[id] = { ing: { [ингредиент]: город }, sell: город }.
-// Живёт, пока открыта страница и не обновлены цены — как в «Переработке»
-const potPick = new Map();
-function potIngQuote(id, city) {
-  const best = pickBuy(id); if (!city) return best;
+const POT_TIERS = [2, 3, 4, 5, 6, 7, 8], MEAL_TIERS = [1, 2, 3, 4, 5, 6, 7, 8], MEAL_ENCHS = [0, 1, 2, 3];
+const craftEnch = (id) => +((/@(\d)$/.exec(id) || [0, 0])[1]);
+// сортировка таблицы: по марже, прибыли с 1 шт. или объёму продаж в день
+const CRAFT_SORT = { margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) => (isFinite(r.sell.vol) ? r.sell.vol : -1) };
+// pick[id] = { ing: { [ингредиент]: город }, sell: город } — свой выбор городов в деталях; open — раскрытые строки.
+// Живут, пока открыта страница; свой выбор сбрасывается и при «Обновить» — как в «Переработке»
+const CR = {
+  pot: { k: "pot", recs: POTS, tiers: POT_TIERS, enchs: null, rrr: POT_RRR, where: [["brec", "Брецилиэн +15%"], ["city", "другой город"]], whereLbl: "Где варишь", tag: "_POTION_",
+    pick: new Map(), open: new Set(), fold: { open: false },
+    w: { one: "Зелье", gen: "зелья", none: "ни одно зелье не выходит", other: "Других зелий", plus: "Нет зелий", favNo: "зелий", favSel: "избранных зелий", add: "их" } },
+  meal: { k: "meal", recs: MEALS, tiers: MEAL_TIERS, enchs: MEAL_ENCHS, rrr: MEAL_RRR, where: [["caer", "Карлеон +15%"], ["city", "другой город"]], whereLbl: "Где готовишь", tag: "_MEAL_",
+    pick: new Map(), open: new Set(), fold: { open: false },
+    w: { one: "Блюдо", gen: "блюда", none: "ни одно блюдо не выходит", other: "Других блюд", plus: "Нет блюд", favNo: "блюд", favSel: "избранных блюд", add: "их" } },
+};
+const crOf = (id) => (id.includes("_MEAL_") ? CR.meal : CR.pot);
+const crS = (K, f) => S[K.k + f];
+const crRrr = (K) => K.rrr[crS(K, "Where")] || Object.values(K.rrr)[0];
+const craftIds = (K) => [...new Set(K.recs.flatMap(([id, , , ing]) => [id, ...ing.map((x) => x[0])]))];
+const craftName = (id) => `T${potTier(id)}${craftEnch(id) ? "." + craftEnch(id) : ""}`;
+function potIngQuote(id, city, best) {
+  if (!city) return best;
   return quoteBuy(id, city, howOf(best)) || best;
 }
-function potRows(usePick = true) {
-  const c = calcSettings(), [r0, rf] = POT_RRR[S.potWhere] || POT_RRR.brec, r = S.potFocus ? rf : r0;
-  return POTS.map(([id, F, out, ing]) => {
-    const pk = usePick ? potPick.get(id) : null;
-    const parts = ing.map(([i, n]) => ({ id: i, n, o: potIngQuote(i, pk && pk.ing && pk.ing[i]) }));
+// only — посчитать не все рецепты, а только эти id (для «Избранного»)
+function craftRows(K, usePick = true, only = null) {
+  const c = calcSettings(), [r0, rf] = crRrr(K), r = crS(K, "Focus") ? rf : r0;
+  // один ингредиент стоит в десятках рецептов — цену подбираем один раз за расчёт
+  const memo = new Map(), buy = (i) => { if (!memo.has(i)) memo.set(i, pickBuy(i)); return memo.get(i); };
+  const foodFee = K.k === "meal" ? num(S.mealFee) || 0 : 0;
+  return (only ? K.recs.filter((x) => only.has(x[0])) : K.recs).map(([id, F, out, ing, val]) => {
+    const pk = usePick ? K.pick.get(id) : null, st = foodFee / 100 * NUTRITION * (val || 0); // плата станции за 1 шт.
+    const parts = ing.map(([i, n]) => ({ id: i, n, o: potIngQuote(i, pk && pk.ing && pk.ing[i], buy(i)) }));
     const sell = (pk && pk.sell && sellIn(id, pk.sell)) || pickSell(id);
     if (parts.some((x) => !x.o) || !sell) return { id, ing: parts, sell, ok: false, custom: !!pk };
     const keep = (x, rr) => (isRareAlch(x.id) ? 1 : 1 - rr);
-    const cost = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, r), 0) / out;
+    const cost = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, r), 0) / out + st;
     const net = sell.price * (1 - c.buf) * (1 - c.fee), profit = net - cost;
-    // сколько серебра даёт 1 очко фокуса: экономия ингредиентов от фокуса / фокус на 1 зелье
+    // сколько серебра даёт 1 очко фокуса: экономия ингредиентов от фокуса / фокус на 1 шт.
     const gain = parts.reduce((a, x) => a + (isRareAlch(x.id) ? 0 : x.n * x.o.paid * (rf - r0)), 0) / out;
-    const costF = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, rf), 0) / out;
+    const costF = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, rf), 0) / out + st;
+    // без фокуса крафт в минусе — экономия сначала гасит убыток, поэтому считаем не больше самой прибыли
     const inputs = parts.reduce((a, x) => a + x.n * x.o.paid, 0);
-    return { id, ing: parts, sell, ok: true, cost, net, profit, margin: profit / cost, perPoint: F ? gain / (F / out) : NaN, out, F, r, rf, inputs, profitF: net - costF, custom: !!pk };
+    return { id, ing: parts, sell, ok: true, cost, net, profit, margin: profit / cost, perPoint: F ? Math.min(gain, net - costF) / (F / out) : NaN, out, F, r, rf, inputs, st, profitF: net - costF, custom: !!pk };
   });
 }
 // обычная цена ингредиента: сделки за неделю во всех отмеченных городах (купить можно где угодно).
@@ -2254,14 +2285,13 @@ function priceLevel(p, ref) {
   if (p > ref.p80) return "dear";
   return "";
 }
-// раскрытые строки «Зелий» (живут, пока открыта страница)
-const potOpen = new Set();
-function potDet(r) {
+const potRows = (usePick) => craftRows(CR.pot, usePick);
+function craftDet(K, r) {
   const c = calcSettings(), kv = (k, v, cls = "") => `<div class="dl"><span>${k}</span><b class="${cls}">${v}</b></div>`;
-  if (!r.ok) return `<div class="det-grid"><div class="det-b"><h4>Не хватает цен</h4><p class="dn">Нет свежих цен: ${esc([...r.ing.filter((x) => !x.o).map((x) => itemLabel(x.id)), r.sell ? "" : "продажа зелья"].filter(Boolean).join(", "))}. Попробуй обновить цены или проверь города в «Условиях».</p></div></div>`;
+  if (!r.ok) return `<div class="det-grid"><div class="det-b"><h4>Не хватает цен</h4><p class="dn">Нет свежих цен: ${esc([...r.ing.filter((x) => !x.o).map((x) => itemLabel(x.id)), r.sell ? "" : `продажа ${K.w.gen}`].filter(Boolean).join(", "))}. Попробуй обновить цены или проверь города в «Условиях».</p></div></div>`;
   let h = `<div class="det-grid pdet">`;
   if (r.custom) {
-    const b = potRows(false).find((x) => x.id === r.id);
+    const b = craftRows(K, false, new Set([r.id]))[0];
     h += `<div class="pickbar"><span><b>Свой выбор городов.</b> ${b && b.ok ? `${pickWord()}: маржа ${nf0.format(b.margin * 100)}%, ${fmtBig(b.profit * STACK)} за стак.` : ""}${r.ok && b && b.ok ? ` Разница <b class="${r.profit - b.profit >= 0 ? "pos" : "neg"}">${fmtBig((r.profit - b.profit) * STACK)}</b> за стак.` : ""}</span>`
       + `<button type="button" class="btn ghost" data-ppreset="${esc(r.id)}" title="Убрать свой выбор и считать по ${pickWord().toLowerCase()}">↺ Сбросить выбор</button></div>`;
   }
@@ -2269,9 +2299,9 @@ function potDet(r) {
   // ингредиенты: строки — ингредиенты, столбцы — города «покупаю»; самый дешёвый город подсвечен
   const cities = buyCities();
   const head = `<tr><th scope="col"></th>${cities.map((cc) => `<th scope="col">${cityBadge(cc)}</th>`).join("")}<th scope="col">за крафт</th></tr>`;
-  // цвет цены — как на «Ценах»: какая выйдет маржа зелья, если купить этот ингредиент по этой цене,
+  // цвет цены — как на «Ценах»: какая выйдет маржа, если купить этот ингредиент по этой цене,
   // а остальные — там, где дешевле всего. Зелёный — не ниже своей маржи из «Условий», жёлтый — в плюсе, красный — в минусе
-  const tgt = c.m, keep = (x) => (isRareAlch(x.id) ? 1 : 1 - r.r), all = r.ing.reduce((a, x) => a + x.n * x.o.paid * keep(x), 0);
+  const tgt = c.m, keep = (x) => (isRareAlch(x.id) ? 1 : 1 - r.r), all = r.ing.reduce((a, x) => a + x.n * x.o.paid * keep(x), 0) + r.st * r.out;
   const income = r.net * r.out; // выручка с одного крафта после налога и уценки
   const body = r.ing.map((x) => {
     const how = howOf(x.o), topCity = topBuyCity(x.id, cities, how), ref = weekRef(x.id), others = all - x.n * x.o.paid * keep(x), k = x.n * keep(x);
@@ -2283,7 +2313,7 @@ function potDet(r) {
       if (!q) return `<td class="na pp" tabindex="0" data-pp="ing" data-pot="${esc(r.id)}" data-i="${esc(x.id)}" data-c="${esc(cc)}" data-side="${how === "order" ? "buy" : "sell"}" data-v="" data-nopick="1" title="${esc(`${cc}: нет цены. Двойной клик — вписать свою`)}"><span class="pp-v">—</span></td>`;
       const best = cc === x.o.city, top = cc === topCity, mg = marginAt(q.price * q.fee);
       const g = q.odd ? "" : mg >= tgt ? "g-ok" : mg >= 0 ? "g-mid" : "g-bad";
-      const tip = `${cc}: ${q.src === "order" ? "свой ордер" : "лот"} ${fmt(q.price)}${q.age !== undefined ? `, ${fmtAge(q.age)} назад` : ""}${isFinite(q.vol) ? `, ~${nf0.format(q.vol)} в день` : ""}${q.odd ? ". Не похоже на реальную цену" : `. Маржа зелья по этой цене: ${mg < 0 ? "−" : ""}${nf0.format(Math.abs(mg * 100))}%`}${ref ? `. Обычно за неделю: ${fmt(ref.p20)}–${fmt(ref.p80)}` : ""}`;
+      const tip = `${cc}: ${q.src === "order" ? "свой ордер" : "лот"} ${fmt(q.price)}${q.age !== undefined ? `, ${fmtAge(q.age)} назад` : ""}${isFinite(q.vol) ? `, ~${nf0.format(q.vol)} в день` : ""}${q.odd ? ". Не похоже на реальную цену" : `. Маржа ${K.w.gen} по этой цене: ${mg < 0 ? "−" : ""}${nf0.format(Math.abs(mg * 100))}%`}${ref ? `. Обычно за неделю: ${fmt(ref.p20)}–${fmt(ref.p80)}` : ""}`;
       return `<td class="pp${best ? " use" : ""}${top ? " top" : ""}${q.odd ? " odd" : ""}" tabindex="0" data-pp="ing" data-pot="${esc(r.id)}" data-i="${esc(x.id)}" data-c="${esc(cc)}" data-side="${q.src === "order" ? "buy" : "sell"}" data-v="${Math.round(q.price)}" data-man="${q.manual ? 1 : ""}" title="${esc(tip + PP_TIP)}"><span class="qc pp-v"><span class="qp ${g}">${fmt(q.price)}${q.manual ? MSTAR : ""}</span><small class="qa${q.age > 24 ? " old" : ""}">${q.age !== undefined ? fmtAge(q.age) : ""}</small></span></td>`;
     }).join("");
     const limTxt = lim > 0 ? `бери до <b>${fmt(lim / fee)}</b>` : be > 0 ? `до ${nf0.format(tgt * 100)}% не дотянуть` : "в плюс не выйти";
@@ -2291,7 +2321,7 @@ function potDet(r) {
     return `<tr><th scope="row"><span class="ingn">${fishIcon(x.id, 26)}<span><b>${esc(itemLabel(x.id))}</b><small>×${x.n}${isRareAlch(x.id) ? " · без возврата" : ""}</small><small class="plim" title="${esc(limTip)}">${limTxt}</small></span>${favBtn(x.id, true)}</span></th>${cells}<td class="sum">${fmt(x.n * x.o.paid)}</td></tr>`;
   }).join("");
   const how0 = r.ing.some((x) => x.o.src === "order") ? `свой ордер (лучший ордер +1), если ордеров нет — лот. «За крафт» — сколько уйдёт на ингредиент за один крафт: цена × количество, для ордера ещё +${fmtPct(orderFee() - 1)} сбора за выставление${relists() ? " с учётом перевыставлений" : ""}` : "самый дешёвый лот. «За крафт» — цена × количество на один крафт";
-  const legend = `Цена — ${how0.replace(/<[^>]+>/g, "")}. Зелёная рамка — самая выгодная цена, фиолетовая заливка — город, по которому считаем (сначала — по переключателю «Цены»: город из середины или самый выгодный). Клик по цене — считать этот ингредиент в этом городе, двойной клик — вписать свою цену (★), Enter — сохранить, Esc — отменить, пустое поле — вернуть цену с сервера. Цвет цены — какая выйдет маржа зелья, если купить этот ингредиент по этой цене, а остальные — где дешевле всего: зелёный — твоя маржа ${nf0.format(tgt * 100)}% и выше, жёлтый — в плюсе, но меньше, красный — в минусе. «Бери до» — по какую цену ингредиент ещё даёт твою маржу; при наведении — цена безубытка. Рядом с ценой — её возраст, старше суток — жёлтым. При наведении — маржа по этой цене, обычный диапазон за неделю и объём продаж.`;
+  const legend = `Цена — ${how0.replace(/<[^>]+>/g, "")}. Зелёная рамка — самая выгодная цена, фиолетовая заливка — город, по которому считаем (сначала — по переключателю «Цены»: город из середины или самый выгодный). Клик по цене — считать этот ингредиент в этом городе, двойной клик — вписать свою цену (★), Enter — сохранить, Esc — отменить, пустое поле — вернуть цену с сервера. Цвет цены — какая выйдет маржа, если купить этот ингредиент по этой цене, а остальные — где дешевле всего: зелёный — твоя маржа ${nf0.format(tgt * 100)}% и выше, жёлтый — в плюсе, но меньше, красный — в минусе. «Бери до» — по какую цену ингредиент ещё даёт твою маржу; при наведении — цена безубытка. Рядом с ценой — её возраст, старше суток — жёлтым. При наведении — маржа по этой цене, обычный диапазон за неделю и объём продаж.`;
   h += `<div class="det-b ing"><h4>Ингредиенты на 1 крафт → ${r.out} шт. ${hint(legend)}</h4>
     <div class="imx-wrap"><table class="imx"><thead>${head}</thead><tbody>${body}</tbody>
       <tfoot><tr><th scope="row">Всего за крафт</th><td colspan="${cities.length}"></td><td class="sum">${fmt(r.inputs)}</td></tr></tfoot></table></div>${MARK_LEGEND}</div><div class="pstack">`;
@@ -2305,23 +2335,23 @@ function potDet(r) {
   const cls = r.profit >= 0 ? "pos" : "neg", rare = r.ing.some((x) => isRareAlch(x.id));
   h += `<div class="det-b"><h4>Деньги</h4>`
     + kv("Себестоимость 1 шт.", fmt(r.cost))
-    + `<p class="dn">(ингредиенты ${fmt(r.inputs)} за крафт${r.ing.some((x) => x.o.fee > 1) ? ", с комиссией ордера" : ""}) × (1 − возврат ${fmtPct(r.r)})${rare ? ", редкий ингредиент без возврата" : ""} / ${r.out} шт.</p>`
+    + `<p class="dn">(ингредиенты ${fmt(r.inputs)} за крафт${r.ing.some((x) => x.o.fee > 1) ? ", с комиссией ордера" : ""}) × (1 − возврат ${fmtPct(r.r)})${rare ? (K.k === "meal" ? ", авалонская энергия без возврата" : ", редкий ингредиент без возврата") : ""}${r.out > 1 ? ` / ${r.out} шт.` : ""}${r.st ? ` + станок ${fmt(r.st)}` : ""}</p>`
     + kv("Вложить на стак", fmtBig(r.cost * STACK, false))
     + (isFinite(r.perPoint) ? kv("Серебро за очко фокуса", fmt(r.perPoint)) : "")
-    + (S.potFocus ? "" : kv(`С фокусом (возврат ${fmtPct(r.rf)})`, fmtBig(r.profitF * STACK) + " за стак", r.profitF >= 0 ? "pos" : "neg"))
+    + (crS(K, "Focus") ? "" : kv(`С фокусом (возврат ${fmtPct(r.rf)})`, fmtBig(r.profitF * STACK) + " за стак", r.profitF >= 0 ? "pos" : "neg"))
     + (r.F ? `<p class="dn">Фокуса на стак ~${nf0.format(r.F / r.out * STACK)} без специализации</p>` : "")
     + `</div>`;
   return h + `</div></div>`;
 }
 const PP_TIP = ". Клик — считать по этой цене, двойной клик — вписать свою";
-// клик по цене в деталях зелья — считать этим городом; двойной — вписать свою цену прямо в ячейку.
+// клик по цене в деталях — считать этим городом; двойной — вписать свою цену прямо в ячейку.
 // Одиночный клик ждём чуть-чуть: если следом пришёл второй, это двойной и город не выбираем
-function potChoose(el) {
+function potChoose(K, el) {
   if (el.dataset.nopick) return;
-  const id = el.dataset.pot, p = { ing: {}, ...(potPick.get(id) || {}) };
+  const id = el.dataset.pot, p = { ing: {}, ...(K.pick.get(id) || {}) };
   p.ing = { ...p.ing };
   if (el.dataset.pp === "sell") p.sell = el.dataset.c; else p.ing[el.dataset.i] = el.dataset.c;
-  potPick.set(id, p); renderPot();
+  K.pick.set(id, p); renderCraft(K);
 }
 function setManualPrice(id, city, side, v) {
   const key = `${S.settings.server}|${id}`, sd = side === "sell" ? "s" : "b", man = { ...(S.manual[key] || {}) };
@@ -2330,7 +2360,7 @@ function setManualPrice(id, city, side, v) {
   if (Object.keys(man).length) S.manual[key] = man; else delete S.manual[key];
   save();
 }
-function potEdit(el, after = renderPot) {
+function potEdit(el, after) {
   const tgt = el.querySelector(".pp-v"); if (!tgt || tgt.querySelector("input")) return;
   const orig = tgt.innerHTML, v0 = el.dataset.v ? +el.dataset.v : 0, wasMan = el.dataset.man === "1";
   tgt.innerHTML = `<input class="in pin" type="text" inputmode="numeric" autocomplete="off" value="${v0 ? fmt(v0) : ""}" aria-label="Своя цена: ${esc(itemLabel(el.dataset.i))}, ${esc(el.dataset.c)}">`;
@@ -2353,21 +2383,21 @@ function potEdit(el, after = renderPot) {
   });
   inp.addEventListener("blur", () => finish(true));
 }
-function bindPotDet(root) {
+function bindCraftDet(K, root) {
   bindDet(root);
-  root.querySelectorAll("[data-ppreset]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); potPick.delete(b.dataset.ppreset); renderPot(); }));
+  root.querySelectorAll("[data-ppreset]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); K.pick.delete(b.dataset.ppreset); renderCraft(K); }));
   root.querySelectorAll("[data-pp]").forEach((el) => {
     let t = null;
     el.addEventListener("click", (e) => {
       e.stopPropagation(); if (e.target.closest("input")) return;
       clearTimeout(t); if (e.detail > 1) return;
-      t = setTimeout(() => potChoose(el), 280);
+      t = setTimeout(() => potChoose(K, el), 280);
     });
-    el.addEventListener("dblclick", (e) => { e.stopPropagation(); clearTimeout(t); potEdit(el); });
+    el.addEventListener("dblclick", (e) => { e.stopPropagation(); clearTimeout(t); potEdit(el, () => renderCraft(K)); });
     el.addEventListener("keydown", (e) => {
       if (e.target !== el) return;
-      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); potChoose(el); }
-      else if (e.key === "F2") { e.preventDefault(); e.stopPropagation(); potEdit(el); }
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); potChoose(K, el); }
+      else if (e.key === "F2") { e.preventDefault(); e.stopPropagation(); potEdit(el, () => renderCraft(K)); }
     });
   });
 }
@@ -2376,141 +2406,171 @@ function potSpark(r) {
   const ser = r.sell ? series7(r.id, r.sell.city, 15) : null;
   return ser ? `<div class="psp">${spark(ser.vals, 110, 30)}<small class="${ser.delta >= 0 ? "pos" : "neg"}">${fmtPct(ser.delta, true)}</small></div>` : `<span class="empty">мало сделок</span>`;
 }
-// виджеты над таблицей: лучшее зелье по марже (из тех, что продаются хотя бы 50 шт. в день) и следующие 4
-const potFold = { open: false };
-function renderPotWidgets(all) {
-  const box = $("pot-widgets"); if (!box) return;
-  const liquid = all.filter((r) => r.ok && r.profit > 0 && isFinite(r.sell.vol) && r.sell.vol >= MIN_VOL);
+// виджеты над таблицей: лучшее по марже (из тех, что продаются хотя бы 50 шт. в день) и следующие 4
+function renderCraftWidgets(K, all) {
+  const box = $(`${K.k}-widgets`); if (!box) return;
+  const sold = all.filter((r) => r.ok && isFinite(r.sell.vol) && r.sell.vol >= MIN_VOL), liquid = sold.filter((r) => r.profit > 0);
   const plus = [...liquid].sort((a, b) => b.margin - a.margin);
   const title = `<div class="w-head"><span class="k">Лучшее прямо сейчас</span><span class="k">по марже, из тех, что продаются от ${MIN_VOL} шт. в день</span></div>`;
   if (!plus.length) {
     const loading = pending > 0 && !all.some((r) => r.ok);
-    box.innerHTML = `<div class="panel widget best span2">${title}<p class="w-empty">${loading ? "Загружаю цены…" : "При этих условиях ни одно зелье не выходит в плюс. Попробуй другие тиры или фокус."}</p></div>`;
+    box.innerHTML = `<div class="panel widget best span2">${title}<p class="w-empty">${loading ? "Загружаю цены…" : `При этих условиях ${K.w.none} в плюс. Попробуй другие тиры или фокус.`}</p></div>`;
     return;
   }
   const b = plus[0];
   const line = (lbl, o, val) => `<div class="b-line"><span class="b-lbl">${lbl}</span><span class="b-where">${o ? cityHtml(o.city) + `<span class="age">${srcAge(o)}</span>` : ""}</span><b class="b-val">${val}</b></div>`;
   const tile = (k, v, sub, cls = "") => `<div class="ptile"><span class="k">${k}</span><b class="${cls}">${v}</b><small>${sub}</small></div>`;
   let h = `<div class="panel widget best span2 pbest" style="--tc:var(--t${potTier(b.id)})">${title}
-    <div class="b-head">${fishIcon(b.id, 64)}<div class="b-txt"><div class="b-title">${esc(itemLabel(b.id))}</div><div class="b-recipe">T${potTier(b.id)} · ${b.out} шт. за крафт</div></div><div class="b-pct">${nf0.format(b.margin * 100)}%</div></div>
+    <div class="b-head">${fishIcon(b.id, 64)}<div class="b-txt"><div class="b-title">${esc(itemLabel(b.id))}</div><div class="b-recipe">${craftName(b.id)} · ${b.out} шт. за крафт</div></div><div class="b-pct">${nf0.format(b.margin * 100)}%</div></div>
     <div class="ptiles">${tile("Себестоимость", fmt(b.cost), "за 1 шт.")}${tile("Продажа", fmt(b.sell.price), cityHtml(b.sell.city))}${tile("Прибыль за стак", fmtBig(b.profit * STACK), `${fmtSigned(b.profit)} за шт.`, "pos")}${tile("Продаётся", nf0.format(b.sell.vol), `${liqDot(b.sell.vol)}в день`)}</div>
-    <button type="button" class="pfold${potFold.open ? " on" : ""}" aria-expanded="${potFold.open}">${CHEV}<span>Где брать ингредиенты</span><span class="k">${b.ing.length} шт. · ${fmt(b.inputs)} за крафт</span></button>
-    ${potFold.open ? `<div class="b-list inset">${b.ing.map((x) => line(`${x.o.src === "order" ? "Ордер на" : "Купи"} ${esc(lc1(itemLabel(x.id)))} ×${x.n}`, x.o, fmt(x.o.price))).join("")}</div>` : ""}</div>`;
+    <button type="button" class="pfold${K.fold.open ? " on" : ""}" aria-expanded="${K.fold.open}">${CHEV}<span>Где брать ингредиенты</span><span class="k">${b.ing.length} шт. · ${fmt(b.inputs)} за крафт</span></button>
+    ${K.fold.open ? `<div class="b-list inset">${b.ing.map((x) => line(`${x.o.src === "order" ? "Ордер на" : "Купи"} ${esc(lc1(itemLabel(x.id)))} ×${x.n}`, x.o, fmt(x.o.price))).join("")}</div>` : ""}</div>`;
   // справа — следующие 5: по марже (без лучшего), за стак или на фокус
   const tops = {
     margin: { rows: plus.slice(1), col: "Маржа", v: (r) => `<b style="color:${levelColor(r.margin, r.profit, calcSettings().m)}">${nf0.format(r.margin * 100)}%</b>` },
     stack: { rows: [...liquid].sort((x, y) => y.profit - x.profit), col: "За стак", v: (r) => `<b class="pos">${fmtBig(r.profit * STACK)}</b>` },
-    focus: { rows: liquid.filter((r) => isFinite(r.perPoint) && r.profitF > 0).sort((x, y) => y.perPoint - x.perPoint), col: "За очко", v: (r) => `<b>${fmt(r.perPoint)}</b>` },
+    focus: { rows: sold.filter((r) => isFinite(r.perPoint) && r.profitF > 0).sort((x, y) => y.perPoint - x.perPoint), col: "За очко", v: (r) => `<b>${fmt(r.perPoint)}</b>` },
   };
-  const tp = tops[S.potTop] ? S.potTop : "margin", cur = tops[tp], rows = cur.rows.slice(0, 4);
+  const tp = tops[crS(K, "Top")] ? crS(K, "Top") : "margin", cur = tops[tp], rows = cur.rows.slice(0, 4);
   h += `<div class="panel widget span2 tops ptops"><div class="w-head"><div class="seg" role="group" aria-label="Список">${[["margin", "По марже"], ["stack", "За стак"], ["focus", "На фокус"]].map(([v, l]) => `<button type="button" data-ptop="${v}" aria-pressed="${v === tp}">${l}</button>`).join("")}</div>`
     + `<span class="k">${tp === "margin" ? "следом за лучшим" : tp === "focus" ? "серебра на 1 очко фокуса" : "прибыль за стак 999"}</span></div>`
-    + (rows.length ? `<table class="pmini"><thead><tr><th scope="col">Зелье</th><th scope="col">Продажа</th><th scope="col">За 1 шт.</th><th scope="col">${cur.col}</th><th scope="col">В день</th></tr></thead><tbody>`
+    + (rows.length ? `<table class="pmini"><thead><tr><th scope="col">${K.w.one}</th><th scope="col">Продажа</th><th scope="col">За 1 шт.</th><th scope="col">${cur.col}</th><th scope="col">В день</th></tr></thead><tbody>`
       + rows.map((r) => `<tr data-key="${r.id}" tabindex="0"><th scope="row"><span class="pm-nm">${fishIcon(r.id, 30)}<span>${esc(itemLabel(r.id))}</span></span></th><td><b>${fmt(r.sell.price)}</b><small>${cityHtml(r.sell.city)}</small></td><td><b class="pos">${fmtSigned(r.profit)}</b></td><td>${cur.v(r)}</td><td>${liqDot(r.sell.vol)}${nf0.format(r.sell.vol)}</td></tr>`).join("")
-      + `</tbody></table>` : `<p class="w-empty">${tp === "margin" ? "Других зелий в плюсе нет." : "Пока нечего показать."}</p>`)
+      + `</tbody></table>` : `<p class="w-empty">${tp === "margin" ? `${K.w.other} в плюсе нет.` : "Пока нечего показать."}</p>`)
     + `</div>`;
   box.innerHTML = h;
-  box.querySelector(".pfold").addEventListener("click", () => { potFold.open = !potFold.open; renderPotWidgets(all); });
-  box.querySelectorAll("[data-ptop]").forEach((el) => el.addEventListener("click", () => { S.potTop = el.dataset.ptop; save(); renderPotWidgets(all); }));
+  box.querySelector(".pfold").addEventListener("click", () => { K.fold.open = !K.fold.open; renderCraftWidgets(K, all); });
+  box.querySelectorAll("[data-ptop]").forEach((el) => el.addEventListener("click", () => { S[K.k + "Top"] = el.dataset.ptop; save(); renderCraftWidgets(K, all); }));
   box.querySelectorAll(".pmini tr[data-key]").forEach((el) => {
-    el.addEventListener("click", () => openPotRow(el.dataset.key));
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPotRow(el.dataset.key); } });
+    el.addEventListener("click", () => openCraftRow(K, el.dataset.key));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openCraftRow(K, el.dataset.key); } });
   });
 }
-function openPotRow(id) {
-  potOpen.add(id);
-  if (!S.potTiers.includes(potTier(id))) S.potTiers = toggleIn(S.potTiers, potTier(id), POT_TIERS);
-  renderPot();
-  const el = document.querySelector(`${isMobile() ? "#pot-cards .card" : "#pot-table tr.rrow"}[data-key="${id}"]`);
+// строка может быть скрыта фильтром — включаем её тир и зачарование
+function craftShow(K, id) {
+  K.open.add(id);
+  if (!crS(K, "Tiers").includes(potTier(id))) S[K.k + "Tiers"] = toggleIn(crS(K, "Tiers"), potTier(id), K.tiers);
+  if (K.enchs && !crS(K, "Enchs").includes(craftEnch(id))) S[K.k + "Enchs"] = toggleIn(crS(K, "Enchs"), craftEnch(id), K.enchs);
+}
+function openCraftRow(K, id) {
+  craftShow(K, id);
+  renderCraft(K);
+  const el = document.querySelector(`${isMobile() ? `#${K.k}-cards .card` : `#${K.k}-table tr.rrow`}[data-key="${id}"]`);
   if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
-function renderPot() {
-  const key = POT_SORT[S.potSort], dir = S.potDir;
-  const favOnly = S.potFav && viewOn("fav");
-  const inView = (r) => S.potTiers.includes(potTier(r.id)) && (!favOnly || S.fav.includes(r.id));
-  const all = potRows().filter(inView);
+const renderPot = () => renderCraft(CR.pot), renderMeal = () => renderCraft(CR.meal);
+function renderCraft(K) {
+  const k0 = K.k, key = CRAFT_SORT[crS(K, "Sort")], dir = crS(K, "Dir"), tiers = crS(K, "Tiers"), enchs = K.enchs && crS(K, "Enchs");
+  const favOnly = crS(K, "Fav") && viewOn("fav"), minVol = K.k === "meal" ? num(S.mealVol) || 0 : 0;
+  const match = (r) => tiers.includes(potTier(r.id)) && (!enchs || enchs.includes(craftEnch(r.id))) && (!favOnly || S.fav.includes(r.id));
+  // «Продажи от»: блюд больше двухсот, половину почти никто не покупает. Раскрытую строку не прячем
+  const sells = (r) => !minVol || K.open.has(r.id) || (r.sell && isFinite(r.sell.vol) && r.sell.vol >= minVol);
+  const matched = craftRows(K).filter(match), all = matched.filter(sells), few = matched.length - all.length;
   const rows = all.sort((a, b) => (a.ok !== b.ok ? (a.ok ? -1 : 1) : !a.ok ? 0 : dir * (key(a) - key(b)) || b.margin - a.margin));
-  const shown = S.potPlus ? rows.filter((r) => r.ok && r.profit > 0) : rows, c0 = calcSettings();
-  renderPotWidgets(potPick.size ? potRows(false).filter(inView) : all);
-  const seg = (key, items) => `<span class="seg">${items.map(([v, l]) => `<button type="button" data-pk="${key}" data-v="${v}" aria-pressed="${String(S[key]) === String(v)}">${l}</button>`).join("")}</span>`;
-  const [r0, rf] = POT_RRR[S.potWhere] || POT_RRR.brec;
-  const allT = S.potTiers.length === POT_TIERS.length;
-  $("pot-ctrl").innerHTML = `<span class="fsum">Тир</span><span class="chips tier-chips" id="pot-tiers"></span>`
-    + `<span class="fsum">Где варишь</span>${seg("potWhere", [["brec", "Брецилиэн +15%"], ["city", "другой город"]])}`
-    + `<span class="fsum">Фокус</span>${seg("potFocus", [["false", "без фокуса"], ["true", "с фокусом"]])}`
-    + `<label class="switch"><input type="checkbox" id="pot-plus"${S.potPlus ? " checked" : ""}><span class="sw" aria-hidden="true"></span><span>Только в плюсе</span></label>`
-    + (viewOn("fav") ? `<label class="switch"><input type="checkbox" id="pot-fav"${S.potFav ? " checked" : ""}><span class="sw" aria-hidden="true"></span><span>Только избранное</span></label>` : "")
+  const shown = crS(K, "Plus") ? rows.filter((r) => r.ok && r.profit > 0) : rows, c0 = calcSettings();
+  renderCraftWidgets(K, K.pick.size ? craftRows(K, false).filter((r) => match(r) && sells(r)) : all);
+  const seg = (f, items) => `<span class="seg">${items.map(([v, l]) => `<button type="button" data-pk="${f}" data-v="${v}" aria-pressed="${String(crS(K, f)) === String(v)}">${l}</button>`).join("")}</span>`;
+  const [r0, rf] = crRrr(K), ctrl = $(`${k0}-ctrl`), allT = tiers.length === K.tiers.length, allE = K.enchs && enchs.length === K.enchs.length;
+  const sw = (f, l) => `<label class="switch"><input type="checkbox" data-psw="${f}"${crS(K, f) ? " checked" : ""}><span class="sw" aria-hidden="true"></span><span>${l}</span></label>`;
+  const numF = (f, l, tip, unit) => `<label class="cr-num" title="${esc(tip)}"><span class="fsum">${l}</span><input class="in" data-pnum="${f}" type="number" min="0" step="1" inputmode="numeric" placeholder="0" value="${esc(crS(K, f) ?? "")}"><span class="k">${unit}</span></label>`;
+  ctrl.innerHTML = `<span class="fsum">Тир</span><span class="chips tier-chips" data-ptiers></span>`
+    + (K.enchs ? `<span class="fsum">Зачарование</span><span class="chips" data-penchs></span>` : "")
+    + `<span class="cr-num"><span class="fsum">${K.whereLbl}</span>${seg("Where", K.where)}</span>`
+    + `<span class="cr-num"><span class="fsum">Фокус</span>${seg("Focus", [["false", "без фокуса"], ["true", "с фокусом"]])}</span>`
+    + (k0 === "meal" ? numF("Fee", "Станок", "Плата, которая написана на станке: серебро за 100 еды. Уже входит в себестоимость", "за 100 еды") + numF("Vol", "Продажи от", "Прятать блюда, которых в городе продажи покупают меньше этого числа в день, и те, по которым нет данных о продажах. 0 — показывать все", "в день") : "")
+    + sw("Plus", "Только в плюсе") + (viewOn("fav") ? sw("Fav", "Только избранное") : "")
     + pickSeg()
-    + `<span class="k">возврат ${fmtPct(S.potFocus ? rf : r0)}</span>`
-    + `<span class="mob pot-sortm"><span class="fsum">Сортировка</span>${seg("potSort", [["margin", "маржа"], ["profit", "за 1 шт."], ["vol", "продажи"]])}</span>`;
-  chips($("pot-tiers"), [["all", "Все"], ...tierItems(POT_TIERS)], (v) => (v === "all" ? allT : S.potTiers.includes(v) && !allT),
-    (v) => { S.potTiers = v === "all" ? [...POT_TIERS] : allT ? [v] : toggleIn(S.potTiers, v, POT_TIERS); save(); renderPot(); }, (v) => (v === "all" ? "" : tierCls(v)));
-  $("pot-ctrl").querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.pk; S[k] = k === "potFocus" ? b.dataset.v === "true" : b.dataset.v; if (k === "potSort") S.potDir = -1; save(); renderPot(); }));
-  $("pot-plus").addEventListener("change", (e) => { S.potPlus = e.target.checked; save(); renderPot(); });
-  bindPickSeg($("pot-ctrl"));
-  if ($("pot-fav")) $("pot-fav").addEventListener("change", (e) => { S.potFav = e.target.checked; save(); renderPot(); });
+    + `<span class="k">возврат ${fmtPct(crS(K, "Focus") ? rf : r0)}</span>`
+    + (few ? `<span class="k">скрыто по продажам: ${few}</span>` : "")
+    + `<span class="mob pot-sortm"><span class="fsum">Сортировка</span>${seg("Sort", [["margin", "маржа"], ["profit", "за 1 шт."], ["vol", "продажи"]])}</span>`;
+  const pickChips = (box, f, list, items, isAll, cls) => chips(box, [["all", "Все"], ...items], (v) => (v === "all" ? isAll : crS(K, f).includes(v) && !isAll),
+    (v) => { S[k0 + f] = v === "all" ? [...list] : isAll ? [v] : toggleIn(crS(K, f), v, list); save(); renderCraft(K); }, cls);
+  pickChips(ctrl.querySelector("[data-ptiers]"), "Tiers", K.tiers, tierItems(K.tiers), allT, (v) => (v === "all" ? "" : tierCls(v)));
+  if (K.enchs) pickChips(ctrl.querySelector("[data-penchs]"), "Enchs", K.enchs, K.enchs.map((e) => [e, `.${e}`]), allE);
+  ctrl.querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", () => { const f = b.dataset.pk; S[k0 + f] = f === "Focus" ? b.dataset.v === "true" : b.dataset.v; if (f === "Sort") S[k0 + "Dir"] = -1; save(); renderCraft(K); }));
+  ctrl.querySelectorAll("[data-psw]").forEach((el) => el.addEventListener("change", () => { S[k0 + el.dataset.psw] = el.checked; save(); renderCraft(K); }));
+  ctrl.querySelectorAll("[data-pnum]").forEach((el) => {
+    el.addEventListener("change", () => { const v = el.value.trim(); S[k0 + el.dataset.pnum] = v === "" ? "" : String(Math.max(0, num(v) || 0)); save(); renderCraft(K); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); });
+  });
+  bindPickSeg(ctrl);
   const ingTip = (r) => r.ing.map((x) => `${itemLabel(x.id)} ×${x.n}: ${x.o ? `${fmt(x.o.price)} в ${x.o.city}${x.o.src === "order" ? " (свой ордер)" : ""}` : "нет цены"}`).join("\n") + (r.ok ? `\nНа выходе ${r.out} шт. за крафт` : "");
-  const sh = (k, label, tip) => { const on = S.potSort === k; return `<th scope="col" aria-sort="${on ? (dir < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="sorth${on ? " on" : ""}" data-sort="${k}" title="${tip}">${label}<span class="arr" aria-hidden="true">${on ? (dir < 0 ? "↓" : "↑") : "↕"}</span></button></th>`; };
-  let h = `<thead><tr><th scope="col">Зелье</th><th scope="col">Продажа</th><th scope="col">Город</th>${sh("vol", "В день", "Сортировать по объёму продаж в день")}${sh("profit", "За 1 шт.", "Сортировать по прибыли с 1 зелья")}${sh("margin", "Маржа", "Сортировать по марже")}<th scope="col" class="c-stack">За стак</th><th scope="col" class="c-spark" title="Средняя цена сделок по дням в городе продажи">14 дней</th></tr></thead><tbody>`, m = "";
+  const sh = (k, label, tip) => { const on = crS(K, "Sort") === k; return `<th scope="col" aria-sort="${on ? (dir < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="sorth${on ? " on" : ""}" data-sort="${k}" title="${tip}">${label}<span class="arr" aria-hidden="true">${on ? (dir < 0 ? "↓" : "↑") : "↕"}</span></button></th>`; };
+  let h = `<thead><tr><th scope="col">${K.w.one}</th><th scope="col">Продажа</th><th scope="col">Город</th>${sh("vol", "В день", "Сортировать по объёму продаж в день")}${sh("profit", "За 1 шт.", "Сортировать по прибыли с 1 шт.")}${sh("margin", "Маржа", "Сортировать по марже")}<th scope="col" class="c-stack">За стак</th><th scope="col" class="c-spark" title="Средняя цена сделок по дням в городе продажи">14 дней</th></tr></thead><tbody>`, m = "";
   if (!shown.length) {
-    const msg = pending > 0 ? "Загружаю цены…" : favOnly && !S.fav.some((x) => x.includes("_POTION_")) ? "В избранном пока нет зелий — добавь их звёздочкой или выключи «Только избранное»." : favOnly ? "Среди избранных зелий под эти фильтры ничего не попало." : "Нет зелий в плюсе при этих условиях.";
+    const msg = pending > 0 ? "Загружаю цены…" : favOnly && !S.fav.some((x) => x.includes(K.tag)) ? `В избранном пока нет ${K.w.favNo} — добавь ${K.w.add} звёздочкой или выключи «Только избранное».` : favOnly ? `Среди ${K.w.favSel} под эти фильтры ничего не попало.`
+      : few && !all.length ? `Под фильтр «Продажи от ${nf0.format(minVol)}» ничего не попало — уменьши число.` : `${K.w.plus} в плюсе при этих условиях.`;
     h += `<tr><td class="msg" colspan="8">${msg}</td></tr>`; m = `<div class="panel card"><span class="k">${msg}</span></div>`;
   }
   for (const r of shown) {
     const name = `<div class="item">${fishIcon(r.id, 36)}<div class="iname"><b>${esc(itemLabel(r.id))}${r.custom ? ` <span class="tag ord" title="Города или цены выбраны вручную в деталях">свой выбор</span>` : ""}</b></div>${favBtn(r.id)}</div>`;
     const cls = r.ok && r.profit >= 0 ? "pos" : "neg";
-    const open = potOpen.has(r.id);
+    const open = K.open.has(r.id);
     h += `<tr tabindex="0" class="rrow${open ? " open" : ""}" data-key="${r.id}" aria-expanded="${open}"><td title="${esc(ingTip(r))}">${name.replace('<div class="item">', `<div class="item">${CHEV}`)}</td>`
       + (r.ok ? `<td><b>${fmt(r.sell.price)}${r.sell.manual ? MSTAR : ""}</b></td><td><span class="pcity">${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span></span></td><td>${isFinite(r.sell.vol) ? `${liqDot(r.sell.vol)}${nf0.format(r.sell.vol)}` : `<span class="empty">—</span>`}</td><td><b class="${cls}">${fmtSigned(r.profit)}</b></td><td><b style="color:${levelColor(r.margin, r.profit, c0.m)}">${nf0.format(r.margin * 100)}%</b></td><td class="c-stack"><b class="${cls}">${fmtBig(r.profit * STACK)}</b></td><td class="c-spark">${potSpark(r)}</td>`
         : `<td colspan="7"><span class="empty">нет цен: ${esc([...r.ing.filter((x) => !x.o).map((x) => itemLabel(x.id)), r.sell ? "" : "продажа"].filter(Boolean).join(", "))}</span></td>`) + `</tr>`
-      + `<tr class="det"${open ? "" : " hidden"}><td colspan="8">${open ? potDet(r) : ""}</td></tr>`;
-    m += `<section class="panel card${open ? " open" : ""}" tabindex="0" data-key="${r.id}" aria-expanded="${open}"><div class="card-h">${fishIcon(r.id, 42)}<div class="iname"><b>${esc(itemLabel(r.id))}</b><small>T${potTier(r.id)} · ${r.out} шт. за крафт</small></div>${favBtn(r.id)}${r.ok ? `<b style="color:${levelColor(r.margin, r.profit, c0.m)};font-size:18px">${nf0.format(r.margin * 100)}%</b>` : ""}</div>`
+      + `<tr class="det"${open ? "" : " hidden"}><td colspan="8">${open ? craftDet(K, r) : ""}</td></tr>`;
+    m += `<section class="panel card${open ? " open" : ""}" tabindex="0" data-key="${r.id}" aria-expanded="${open}"><div class="card-h">${fishIcon(r.id, 42)}<div class="iname"><b>${esc(itemLabel(r.id))}</b><small>${craftName(r.id)} · ${r.out} шт. за крафт</small></div>${favBtn(r.id)}${r.ok ? `<b style="color:${levelColor(r.margin, r.profit, c0.m)};font-size:18px">${nf0.format(r.margin * 100)}%</b>` : ""}</div>`
       + (r.ok ? `<div class="m-line"><span class="k">Продажа</span>${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span><b>${fmt(r.sell.price)}</b></div><div class="m-line"><span class="k">За 1 шт.</span><b class="${cls}">${fmtSigned(r.profit)}</b></div><div class="m-line"><span class="k">14 дней</span>${potSpark(r)}</div>`
-        : `<div class="m-line"><span class="k">не хватает цен</span></div>`) + `<div class="card-det"${open ? "" : " hidden"}>${open ? potDet(r) : ""}</div></section>`;
+        : `<div class="m-line"><span class="k">не хватает цен</span></div>`) + `<div class="card-det"${open ? "" : " hidden"}>${open ? craftDet(K, r) : ""}</div></section>`;
   }
-  const tbl = $("pot-table"), cards = $("pot-cards");
+  const tbl = $(`${k0}-table`), cards = $(`${k0}-cards`);
   tbl.innerHTML = h + "</tbody>";
   cards.innerHTML = m;
   tbl.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
-    const k = b.dataset.sort; S.potDir = S.potSort === k ? -S.potDir : -1; S.potSort = k; save(); renderPot();
+    const k = b.dataset.sort; S[k0 + "Dir"] = crS(K, "Sort") === k ? -dir : -1; S[k0 + "Sort"] = k; save(); renderCraft(K);
   }));
   const byKey = Object.fromEntries(shown.map((r) => [r.id, r]));
   const toggle = (el) => {
     const key = el.dataset.key, r = byKey[key]; if (!r) return;
-    const open = !potOpen.has(key);
-    if (open) potOpen.add(key); else potOpen.delete(key);
+    const open = !K.open.has(key);
+    if (open) K.open.add(key); else K.open.delete(key);
     el.classList.toggle("open", open); el.setAttribute("aria-expanded", String(open));
     const det = el.tagName === "TR" ? el.nextElementSibling : el.querySelector(".card-det");
     const box = el.tagName === "TR" ? det.firstElementChild : det;
-    box.innerHTML = open ? potDet(r) : ""; det.hidden = !open;
-    bindPotDet(box);
+    box.innerHTML = open ? craftDet(K, r) : ""; det.hidden = !open;
+    bindCraftDet(K, box);
   };
   rowNav(tbl, "tbody tr.rrow", toggle);
   cards.querySelectorAll(".card[data-key]").forEach((el) => {
     el.addEventListener("click", (e) => { if (!e.target.closest(".card-det")) toggle(el); });
     el.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); toggle(el); } });
   });
-  bindPotDet(tbl); bindPotDet(cards);
+  bindCraftDet(K, tbl); bindCraftDet(K, cards);
 }
-async function openPot(force = false) {
-  if (force) potPick.clear(); // свежие цены — свой выбор сбрасываем к лучшему
-  renderPot();
-  await ensure(potIds(), { history: true, force });
-  if (S.view === "pot") renderPot();
+async function openCraft(K, force) {
+  if (force) K.pick.clear(); // свежие цены — свой выбор сбрасываем к лучшему
+  renderCraft(K);
+  await ensure(craftIds(K), { history: true, force });
+  if (S.view === K.k) renderCraft(K);
 }
+const openPot = (force = false) => openCraft(CR.pot, force), openMeal = (force = false) => openCraft(CR.meal, force);
 
 // ---------- «Избранное»: свой список ресурсов и цены, введённые вручную ----------
-const FAV_KINDS = [["raw", "Сырьё"], ["mat", "Материалы"], ["pot", "Зелья"], ["ing", "Ингредиенты зелий"], ["fish", "Рыба"]];
+const FAV_KINDS = [["raw", "Сырьё"], ["mat", "Материалы"], ["pot", "Зелья"], ["meal", "Еда"], ["ing", "Ингредиенты"], ["fish", "Рыба"]];
 const STAR_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>`;
 const potIngSet = () => new Set(POTS.flatMap((p) => p[3].map((x) => x[0])));
+const mealIngSet = new Set(MEALS.flatMap((p) => p[3].map((x) => x[0])));
+const isCraft = (k) => k === "pot" || k === "meal";
 function favKind(id) {
   const p = parseId(id); if (p) return p.kind;
   if (id.includes("_POTION_")) return "pot";
-  if (potIngSet().has(id)) return "ing";
+  if (id.includes("_MEAL_")) return "meal";
+  if (/FISH|SEAWEED/.test(id)) return "fish";
+  if (potIngSet().has(id) || mealIngSet.has(id)) return "ing";
   return "fish";
 }
-const favTier = (id) => +(/^T(\d)/.exec(id) || [0, 0])[1];
-const potRecipe = (id) => POTS.find((p) => p[0] === id);
+// T1 (морковь, водоросли, соусы) и предметы без тира — вместе с T2: отдельной кнопки у них нет
+const favTier = (id) => Math.max(2, +(/^T(\d)/.exec(id) || [0, 0])[1]);
+const potRecipe = (id) => crOf(id).recs.find((p) => p[0] === id);
+// рецепты, где нужен ингредиент; еду учитываем, только если её вкладка включена
+const recsWith = (id) => [...POTS, ...(viewOn("meal") ? MEALS : [])].filter((p) => p[3].some((x) => x[0] === id));
+// расчёт всех зелий и блюд, которые нужны «Избранному»
+function favCrafts(ids = S.fav) {
+  const need = new Set(ids.flatMap((id) => { const k = favKind(id); return isCraft(k) ? [id] : k === "ing" ? recsWith(id).map((p) => p[0]) : []; }));
+  return [...craftRows(CR.pot, false, need), ...craftRows(CR.meal, false, need)];
+}
+const favViewSync = () => { for (const K of [CR.pot, CR.meal]) if (S.view === K.k && crS(K, "Fav")) renderCraft(K); };
 // звезда «в избранное»: показываем, только если вкладка включена в «Условиях»
 function favBtn(id, sm = false) {
   if (!viewOn("fav")) return "";
@@ -2527,10 +2587,10 @@ function favAdd(ids) {
   if (!add.length) return;
   S.fav = [...S.fav, ...add]; save(); favSync(add);
   if (S.view === "fav") openFav();
-  if (S.view === "pot" && S.potFav) renderPot();
+  favViewSync();
 }
 function favToggle(id, btn) {
-  if (S.fav.includes(id)) { S.fav = S.fav.filter((x) => x !== id); save(); favSync([id]); if (S.view === "fav") renderFav(); if (S.view === "pot" && S.potFav) renderPot(); return; }
+  if (S.fav.includes(id)) { S.fav = S.fav.filter((x) => x !== id); save(); favSync([id]); if (S.view === "fav") renderFav(); favViewSync(); return; }
   favAdd([id]);
   const rec = potRecipe(id); if (!rec) return;
   const ings = rec[3].map((x) => x[0]).filter((x) => !S.fav.includes(x));
@@ -2583,8 +2643,8 @@ function favNeedIds() {
   for (const id of S.fav) {
     const k = favKind(id);
     if (k === "raw" || k === "mat") ref.push(id);
-    if (k === "pot") potRecipe(id)[3].forEach((x) => ids.add(x[0]));
-    if (k === "ing") for (const p of POTS) if (p[3].some((x) => x[0] === id)) { ids.add(p[0]); p[3].forEach((x) => ids.add(x[0])); }
+    if (isCraft(k)) potRecipe(id)[3].forEach((x) => ids.add(x[0]));
+    if (k === "ing") for (const p of recsWith(id)) { ids.add(p[0]); p[3].forEach((x) => ids.add(x[0])); }
   }
   return [...ids, ...limitIds(ref)];
 }
@@ -2598,16 +2658,17 @@ function favCalc(id, pots) {
       out.m = r.m; out.p = r.m;
     }
     out.note = k === "raw" ? "переработка" : S.pMat === "craft" ? "крафт тира выше" : "перепродажа";
-  } else if (k === "pot") {
+  } else if (isCraft(k)) {
     const r = pots.find((x) => x.id === id);
     if (r && r.ok) { out.m = r.margin; out.p = r.profit; }
     out.note = "крафт";
   } else if (k === "ing") {
-    out.used = POTS.filter((p) => p[3].some((x) => x[0] === id)).map((p) => pots.find((x) => x.id === p[0])).filter(Boolean);
+    out.used = recsWith(id).map((p) => pots.find((x) => x.id === p[0])).filter(Boolean)
+      .sort((a, b) => (b.ok ? b.margin : -9) - (a.ok ? a.margin : -9));
   }
   return out;
 }
-const favOpen = new Set();
+const favOpen = new Set(), FAV_USED = 10;
 function favQuote(o, kind) {
   if (!o) return `<td><span class="empty">—</span></td>`;
   return `<td><b>${fmt(o.price)}${o.manual ? MSTAR : ""}</b><div class="where">${cityHtml(o.city)}<span class="age">${kind ? kind + " · " : ""}${srcAge(o)}</span></div></td>`;
@@ -2624,7 +2685,7 @@ function favManInfo(id) {
 }
 function favMarginCell(r) {
   if (r.k === "ing") {
-    return `<td class="fav-used">${r.used.length ? `<span class="k">используется в</span>${r.used.map((u) => `<a class="fav-chip" href="#pot" data-pot="${u.id}">${fishIcon(u.id, 20)}<span>${esc(itemLabel(u.id))}</span>${u.ok ? `<b style="color:${levelColor(u.margin, u.profit, calcSettings().m)}">${nf0.format(u.margin * 100)}%</b>` : ""}</a>`).join("")}` : `<span class="empty">—</span>`}</td>`;
+    return `<td class="fav-used">${r.used.length ? `<span class="k">используется в</span>${r.used.slice(0, FAV_USED).map((u) => `<a class="fav-chip" href="#${crOf(u.id).k}" data-pot="${u.id}">${fishIcon(u.id, 20)}<span>${esc(itemLabel(u.id))}</span>${u.ok ? `<b style="color:${levelColor(u.margin, u.profit, calcSettings().m)}">${nf0.format(u.margin * 100)}%</b>` : ""}</a>`).join("")}` : `<span class="empty">—</span>`}</td>`;
   }
   if (!isFinite(r.m)) return `<td><span class="empty">—</span>${r.note ? `<small class="age" style="display:block">${r.note}</small>` : ""}</td>`;
   return `<td><b style="color:${levelColor(r.m, r.p, calcSettings().m)}">${r.m < 0 ? "−" : ""}${nf0.format(Math.abs(r.m * 100))}%</b><small class="age" style="display:block">${r.note}</small></td>`;
@@ -2685,7 +2746,7 @@ function favEditor(id, pots, mob = false) {
   const { side, hasMan } = favSide(id, pots, items);
   const tip = `«Продают» — самая низкая цена во вкладке «Заказы на продажу» (за столько можно купить сразу). «Покупают» — самая высокая цена во вкладке «Заказы на покупку» (за столько можно продать сразу). Вписывай то, что видишь на рынке в игре. Пустое поле — берём цену с сервера (серым). Твоя цена живёт столько же, сколько остальные (${maxAge()} ч, «Условия» → свежесть), и уступает место цене с сервера, если та новее.${rec ? " Enter переходит по городам: сначала все поля одного города, потом следующего." : ""}`;
   const act = `<div class="fav-act"><button class="btn" type="button" data-fsave>Сохранить</button><button class="btn ghost" type="button" data-freset${hasMan ? "" : " disabled"}>Сбросить мои цены</button><span class="k fav-hint">Enter — сохранить и к следующему полю</span></div>`;
-  const itemName = ([i, n], k) => `<span class="fav-iname">${fishIcon(i, 24)}<span><b>${esc(itemLabel(i))}</b>${k ? `<small>×${n}${isRareAlch(i) ? " · редкий" : ""}</small>` : `<small>зелье</small>`}</span>${k ? favBtn(i, true) : ""}</span>`;
+  const itemName = ([i, n], k) => `<span class="fav-iname">${fishIcon(i, 24)}<span><b>${esc(itemLabel(i))}</b>${k ? `<small>×${n}${isRareAlch(i) ? " · без возврата" : ""}</small>` : `<small>${favKind(i) === "meal" ? "блюдо" : "зелье"}</small>`}</span>${k ? favBtn(i, true) : ""}</span>`;
   let grid;
   if (!rec) {
     const sub = { sell: "самая низкая цена в заказах на продажу", buy: "самая высокая цена в заказах на покупку" };
@@ -2701,11 +2762,11 @@ function favEditor(id, pots, mob = false) {
       <tr>${cities.map(() => sds.map((sd) => `<th scope="col">${FAV_TAG[sd]}</th>`).join("")).join("")}</tr></thead>
       <tbody>${items.map((it, k) => { const bst = favBest(it[0], cities); return `<tr${k ? "" : ' class="fav-pot"'}><th scope="row">${itemName(it, k)}</th>${cities.map((c, ci) => sds.map((sd) => `<td>${favInput(it[0], c, sd, ci * 1000 + k * 2 + (sd === "buy" ? 1 : 0), true, (sd === "sell" ? bst.s : bst.b) === c, favDev(bst, c, sd))}</td>`).join("")).join("")}</tr>`; }).join("")}</tbody></table></div>`;
   }
-  return `<div class="fav-ed${rec ? " pot" : ""}" data-items="${esc(JSON.stringify(items.map((x) => x[0])))}"><div class="det-b fav-grid"><h4>${rec ? "Цены зелья и ингредиентов" : "Цены по городам"} <span class="phint" tabindex="0" title="${esc(tip)}">?</span></h4>${grid}${act}</div><div class="fav-side">${side}</div></div>`;
+  return `<div class="fav-ed${rec ? " pot" : ""}" data-items="${esc(JSON.stringify(items.map((x) => x[0])))}"><div class="det-b fav-grid"><h4>${rec ? `Цены ${crOf(id).w.gen} и ингредиентов` : "Цены по городам"} <span class="phint" tabindex="0" title="${esc(tip)}">?</span></h4>${grid}${act}</div><div class="fav-side">${side}</div></div>`;
 }
 // блок «Сейчас / С твоими ценами»: что изменят свои цены — считаем ещё раз без них
 function favSide(id, pots, items = [[id, 0]]) {
-  manualOff = true; const base = favCalc(id, potRows(false)); manualOff = false;
+  manualOff = true; const base = favCalc(id, favCrafts([id])); manualOff = false;
   const now = favCalc(id, pots);
   const fmtM = (r) => isFinite(r.m) ? `${r.m < 0 ? "−" : ""}${nf0.format(Math.abs(r.m * 100))}%` : "—";
   const q = (o) => o ? `${fmt(o.price)} в ${o.city}` : "нет цены";
@@ -2714,9 +2775,9 @@ function favSide(id, pots, items = [[id, 0]]) {
   const side = `<div class="det-b"><h4>${hasMan ? "С твоими ценами" : "Сейчас"}</h4>`
     + kv("Купить", now.buy ? `${fmt(now.buy.price)}${now.buy.manual ? MSTAR : ""} <span class="age">${esc(now.buy.city)}</span>` : "—")
     + kv("Продать", now.sell ? `${fmt(now.sell.price)}${now.sell.manual ? MSTAR : ""} <span class="age">${esc(now.sell.city)}</span>` : "—")
-    + (now.k === "pot" && isFinite(now.p) ? kv("Прибыль за 1 шт.", fmtSigned(now.p), now.p >= 0 ? "pos" : "neg") : "")
+    + (isCraft(now.k) && isFinite(now.p) ? kv("Прибыль за 1 шт.", fmtSigned(now.p), now.p >= 0 ? "pos" : "neg") : "")
     + (now.k !== "ing" && now.k !== "fish" ? kv(`Маржа${now.note ? ` (${now.note})` : ""}`, fmtM(now), isFinite(now.m) ? (now.m >= 0 ? "pos" : "neg") : "") : "")
-    + (hasMan ? `<p class="dn">По ценам с сервера: ${now.k === "pot" ? "" : `купить ${q(base.buy)}, `}продать ${q(base.sell)}${now.k === "pot" && isFinite(base.p) ? `, прибыль ${fmtSigned(base.p)}` : ""}${now.k !== "ing" && now.k !== "fish" ? `, маржа ${fmtM(base)}` : ""}</p>` : `<p class="dn">Впиши цены, которые видишь в игре, — здесь будет видно, что изменится</p>`)
+    + (hasMan ? `<p class="dn">По ценам с сервера: ${isCraft(now.k) ? "" : `купить ${q(base.buy)}, `}продать ${q(base.sell)}${isCraft(now.k) && isFinite(base.p) ? `, прибыль ${fmtSigned(base.p)}` : ""}${now.k !== "ing" && now.k !== "fish" ? `, маржа ${fmtM(base)}` : ""}</p>` : `<p class="dn">Впиши цены, которые видишь в игре, — здесь будет видно, что изменится</p>`)
     + `</div>`;
   return { side, hasMan };
 }
@@ -2752,9 +2813,8 @@ function bindFavEditor(root) {
   });
   root.querySelectorAll("[data-pot]").forEach((a) => a.addEventListener("click", (e) => {
     e.preventDefault(); e.stopPropagation();
-    const pid = a.dataset.pot; potOpen.add(pid);
-    if (!S.potTiers.includes(potTier(pid))) S.potTiers = toggleIn(S.potTiers, potTier(pid), POT_TIERS);
-    save(); location.hash = "pot";
+    const pid = a.dataset.pot, K = crOf(pid); craftShow(K, pid);
+    save(); location.hash = K.k;
   }));
 }
 function renderFav() {
@@ -2764,7 +2824,7 @@ function renderFav() {
     + `<span class="fav-sidef"><span class="fsum" title="«Продают» — самая низкая цена в заказах на продажу: за столько можно купить сразу. «Покупают» — самая высокая цена в заказах на покупку: за столько можно продать сразу">Цены</span>${seg([["both", "обе"], ["s", "продают"], ["b", "покупают"]], S.favSide || "both", "data-fside")}</span>`
     + `<label class="fav-tol" title="Какое отклонение от лучшей цены считать приемлемым: в пределах — зелёным, дальше — жёлтым. Пусто — без подсветки"><span class="fsum">Допуск</span><input class="in" id="fav-tol" type="number" min="0" max="100" step="1" inputmode="decimal" placeholder="—" value="${esc(S.favTol ?? "")}"><span class="k">%</span></label>`
     + `<label class="switch"><input type="checkbox" id="fav-man"${S.favMan ? " checked" : ""}><span class="sw" aria-hidden="true"></span><span>Только с ручными ценами</span></label>`
-    + `<span class="fav-inc"><span class="fsum">Ингредиенты с зельем</span>${seg([["ask", "спрашивать"], ["yes", "добавлять"], ["no", "не добавлять"]], S.favInc, "data-finc")}</span>`;
+    + `<span class="fav-inc"><span class="fsum">Ингредиенты с рецептом</span>${seg([["ask", "спрашивать"], ["yes", "добавлять"], ["no", "не добавлять"]], S.favInc, "data-finc")}</span>`;
   chips($("fav-kinds"), [["all", "Все"], ...FAV_KINDS.map(([k, l]) => [k, k === "ing" ? "Ингредиенты" : l])], (v) => v === S.favKind, (v) => { S.favKind = v; save(); renderFav(); });
   chips($("fav-tiers"), [["all", "Все"], ...tierItems(ALL_TIERS)], (v) => (v === "all" ? allT : S.favTiers.includes(v) && !allT),
     (v) => { S.favTiers = v === "all" ? [...ALL_TIERS] : allT ? [v] : toggleIn(S.favTiers, v, ALL_TIERS); save(); renderFav(); }, (v) => (v === "all" ? "" : tierCls(v)));
@@ -2779,11 +2839,11 @@ function renderFav() {
   const head = `<thead><tr><th scope="col" rowspan="2">Ресурс</th>${cities.map((c) => `<th scope="colgroup" colspan="${sds.length}" class="fav-ch fav-cityname">${cityHtml(c)}</th>`).join("")}<th scope="col" rowspan="2">Маржа</th></tr>`
     + `<tr class="fav-sub">${cities.map(() => sds.map((sd, j) => `<th scope="col"${j ? "" : ' class="fav-ch"'}>${FAV_TAG[sd]}</th>`).join("")).join("")}</tr></thead>`;
   if (!S.fav.length) {
-    const msg = `Пока пусто. Нажми звёздочку у ресурса на страницах «Цены», «Переработка», «Зелья» или «Рыба» — он появится здесь.`;
+    const msg = `Пока пусто. Нажми звёздочку у ресурса на страницах «Цены», «Переработка», «Зелья», «Еда» или «Рыба» — он появится здесь.`;
     tbl.innerHTML = head + `<tbody><tr><td class="msg" colspan="${NC}">${msg}</td></tr></tbody>`; cards.innerHTML = `<div class="panel card"><span class="k">${msg}</span></div>`;
     return;
   }
-  const pots = potRows(false);
+  const pots = favCrafts();
   const rows = S.fav.filter((id) => (S.favKind === "all" || favKind(id) === S.favKind) && S.favTiers.includes(favTier(id)) && (!S.favMan || favManInfo(id)))
     .map((id) => favCalc(id, pots));
   let h = head + "<tbody>", m = "", rowN = 0;
@@ -2796,7 +2856,7 @@ function renderFav() {
     for (const r of g) {
       const open = favOpen.has(r.id), mi = favManInfo(r.id);
       const ic = parseId(r.id) ? icon(r.id, 36) : fishIcon(r.id, 36);
-      const mg = r.k === "ing" ? `<span class="empty" title="Своей маржи нет — смотри зелья в деталях">—</span>` : isFinite(r.m) ? `<b style="color:${levelColor(r.m, r.p, calcSettings().m)}">${r.m < 0 ? "−" : ""}${nf0.format(Math.abs(r.m * 100))}%</b>` : `<span class="empty">—</span>`;
+      const mg = r.k === "ing" ? `<span class="empty" title="Своей маржи нет — смотри рецепты в деталях">—</span>` : isFinite(r.m) ? `<b style="color:${levelColor(r.m, r.p, calcSettings().m)}">${r.m < 0 ? "−" : ""}${nf0.format(Math.abs(r.m * 100))}%</b>` : `<span class="empty">—</span>`;
       h += `<tr class="rrow fav-row${open ? " open" : ""}" data-key="${esc(r.id)}" aria-expanded="${open}"><td><div class="item"><button type="button" class="fav-tg" aria-label="Подробнее" aria-expanded="${open}">${CHEV}</button>${ic}<div class="iname"><button type="button" class="fav-copy" data-copy="${esc(itemLabel(r.id))}" title="Скопировать название — чтобы вставить в поиск на рынке">${esc(itemLabel(r.id))}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button></div>${favBtn(r.id)}</div></td>`
         + ((bst) => cities.map((c, ci) => sds.map((sd, j) => `<td class="${j ? "fav-c2" : "fav-c"}"${j ? "" : ` style="--cc:${CITY_COLOR[c]}"`}>${favInput(r.id, c, sd, ci * 100000 + rowN * 2 + (sd === "buy" ? 1 : 0), true, (sd === "sell" ? bst.s : bst.b) === c, favDev(bst, c, sd))}</td>`).join("")).join(""))(favBest(r.id, cities))
         + `<td>${mg}</td></tr>`
@@ -2869,7 +2929,7 @@ window.addEventListener("resize", () => { if (S.view === "fav") favFit(); });
 function favDetail(r, pots) {
   if (potRecipe(r.id)) return `<div data-fedit="${esc(r.id)}">${favEditor(r.id, pots)}</div>`;
   const { side, hasMan } = favSide(r.id, pots);
-  const used = r.k === "ing" ? `<div class="det-b"><h4>Используется в</h4>${r.used.length ? `<div class="fav-usedl">${r.used.map((u) => `<a class="fav-chip" href="#pot" data-pot="${u.id}">${fishIcon(u.id, 20)}<span>${esc(itemLabel(u.id))}</span>${u.ok ? `<b style="color:${levelColor(u.margin, u.profit, calcSettings().m)}">${nf0.format(u.margin * 100)}%</b>` : ""}</a>`).join("")}</div>` : `<p class="dn">Ни в одном зелье из каталога</p>`}<p class="dn">Маржа зелья — с учётом всех твоих цен. Клик — открыть зелье</p></div>` : "";
+  const used = r.k === "ing" ? `<div class="det-b"><h4>Используется в</h4>${r.used.length ? `<div class="fav-usedl">${r.used.slice(0, FAV_USED).map((u) => `<a class="fav-chip" href="#${crOf(u.id).k}" data-pot="${u.id}">${fishIcon(u.id, 20)}<span>${esc(itemLabel(u.id))}</span>${u.ok ? `<b style="color:${levelColor(u.margin, u.profit, calcSettings().m)}">${nf0.format(u.margin * 100)}%</b>` : ""}</a>`).join("")}</div>${r.used.length > FAV_USED ? `<p class="dn">Показаны ${FAV_USED} самых выгодных из ${r.used.length}</p>` : ""}` : `<p class="dn">Ни в одном рецепте из каталога</p>`}<p class="dn">Маржа — с учётом всех твоих цен. Клик — открыть рецепт</p></div>` : "";
   return `<div class="fav-det">${used}${side}<div class="fav-act"><button class="btn ghost" type="button" data-freset1="${esc(r.id)}"${hasMan ? "" : " disabled"}>Сбросить мои цены</button></div></div>`;
 }
 function bindFavDet(root) {
@@ -3826,7 +3886,7 @@ function openRoad() {
 }
 
 // дополнительные вкладки включаются в «Условиях»
-const OPT_VIEWS = ["pot", "fish", "fav", "buy", "bm", "road"];
+const OPT_VIEWS = ["pot", "meal", "fish", "fav", "buy", "bm", "road"];
 const viewOn = (v) => !OPT_VIEWS.includes(v) || !!(S.settings.tabs || {})[v];
 function applyTabs() {
   for (const v of OPT_VIEWS) {
@@ -3835,10 +3895,10 @@ function applyTabs() {
     const a = document.querySelector(`.tabbar a[data-view="${v}"]`); if (a) a.hidden = !on;
   }
   const n = document.querySelectorAll(".tabbar a:not([hidden])").length;
-  const tb = document.querySelector(".tabbar"); tb.style.setProperty("--tabs", n); tb.classList.toggle("many", n >= 6); fitBar();
+  const tb = document.querySelector(".tabbar"); tb.style.setProperty("--tabs", n); tb.classList.toggle("many", n >= 6); tb.classList.toggle("scroll", n >= 9); fitBar();
 }
 
-const VIEWS = ["prices", "refine", "calc", "pot", "fish", "fav", "buy", "bm", "road", "journal"];
+const VIEWS = ["prices", "refine", "calc", "pot", "meal", "fish", "fav", "buy", "bm", "road", "journal"];
 function route() {
   const h = location.hash.replace("#", "");
   const ok = (v) => VIEWS.includes(v) && viewOn(v);
@@ -3850,6 +3910,10 @@ function route() {
     $(`tab-${v}`).setAttribute("aria-selected", String(v === S.view));
   }
   document.querySelectorAll(".tabbar a").forEach((a) => { if (a.dataset.view === S.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  // много вкладок — ряд прокручивается, показываем в нём открытую
+  for (const [box, el] of [[document.querySelector(".tabs"), $(`tab-${S.view}`)], [document.querySelector(".tabbar"), document.querySelector(".tabbar a[aria-current]")]]) {
+    if (box && el && box.scrollWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - (box.clientWidth - el.offsetWidth) / 2;
+  }
   window.scrollTo(0, 0);
   if (S.view === "prices") openPrices();
   if (S.view === "refine") openRefine();
@@ -3857,6 +3921,7 @@ function route() {
   if (S.view === "journal") openJournal();
   if (S.view === "fish") openFish();
   if (S.view === "pot") openPot();
+  if (S.view === "meal") openMeal();
   if (S.view === "fav") openFav();
   if (S.view === "buy") openBuy();
   if (S.view === "bm") openBm();

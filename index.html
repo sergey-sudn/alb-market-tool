@@ -24,6 +24,7 @@
       <button role="tab" id="tab-calc" aria-controls="view-calc" data-view="calc">Пороги</button>
       <button role="tab" id="tab-fish" aria-controls="view-fish" data-view="fish" hidden>Рыба</button>
       <button role="tab" id="tab-pot" aria-controls="view-pot" data-view="pot" hidden>Зелья</button>
+      <button role="tab" id="tab-meal" aria-controls="view-meal" data-view="meal" hidden>Еда</button>
       <button role="tab" id="tab-fav" aria-controls="view-fav" data-view="fav" hidden>Избранное</button>
       <button role="tab" id="tab-buy" aria-controls="view-buy" data-view="buy" hidden>Выкуп</button>
       <button role="tab" id="tab-bm" aria-controls="view-bm" data-view="bm" hidden>Чёрный рынок</button>
@@ -162,6 +163,21 @@
       <div class="cards mob" id="pot-cards"></div>
     </section>
 
+    <!-- ЕДА -->
+    <section class="view" id="view-meal" role="tabpanel" aria-labelledby="tab-meal" hidden>
+      <div class="head head-row">
+        <div>
+          <h1>Еда: что выгодно готовить</h1>
+          <p class="sub">Бонус +15% на еду есть только в Карлеоне. Закупка и продажа — по городам из «Условий»: чтобы учесть рынок Карлеона, включи его там. Дорога в расчёт не входит.</p>
+        </div>
+        <div class="tool-btns"><button class="btn ghost" type="button" data-reload="meal">Обновить</button></div>
+      </div>
+      <div class="grid4" id="meal-widgets"></div>
+      <div class="pfbar panel" id="meal-ctrl"></div>
+      <div class="tablebox panel desk"><table class="grid pot" id="meal-table"></table></div>
+      <div class="cards mob" id="meal-cards"></div>
+    </section>
+
     <!-- ВЫКУП -->
     <section class="view" id="view-buy" role="tabpanel" aria-labelledby="tab-buy" hidden>
       <div class="head head-row">
@@ -270,6 +286,7 @@
   <a href="#refine" data-view="refine"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4"/></svg></span>Переработка</a>
   <a href="#calc" data-view="calc"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4"/></svg></span>Пороги</a>
   <a href="#pot" data-view="pot" hidden><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4M11 3v5l-5 8a3 3 0 0 0 2.6 5h6.8a3 3 0 0 0 2.6-5l-5-8V3M8 15h8"/></svg></span>Зелья</a>
+  <a href="#meal" data-view="meal" hidden><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16a8 8 0 0 1-5 7.4V20H9v-1.6A8 8 0 0 1 4 11zM9 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4"/></svg></span>Еда</a>
   <a href="#fish" data-view="fish" hidden><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c3-4 7-6 11-6 3 0 5 2 7 6-2 4-4 6-7 6-4 0-8-2-11-6zM3 12l-1-4M3 12l-1 4M16 11v.01"/></svg></span>Рыба</a>
   <a href="#fav" data-view="fav" hidden><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg></span>Избранное</a>
   <a href="#bm" data-view="bm" hidden><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10l9-6 9 6v10H3zM9 20v-6h6v6"/></svg></span>ЧР</a>
@@ -297,6 +314,7 @@
       <div class="field">
         <span class="lbl">Дополнительные вкладки</span>
         <label class="switch"><input type="checkbox" id="s-tab-pot"><span class="sw" aria-hidden="true"></span><span>Зелья</span></label>
+        <label class="switch"><input type="checkbox" id="s-tab-meal"><span class="sw" aria-hidden="true"></span><span>Еда</span></label>
         <label class="switch"><input type="checkbox" id="s-tab-fish"><span class="sw" aria-hidden="true"></span><span>Рыба</span></label>
         <label class="switch"><input type="checkbox" id="s-tab-fav"><span class="sw" aria-hidden="true"></span><span>Избранное и свои цены</span></label>
         <label class="switch"><input type="checkbox" id="s-tab-bm"><span class="sw" aria-hidden="true"></span><span>Чёрный рынок: перепродажа</span></label>
@@ -430,6 +448,7 @@
 <script src="names.js"></script>
 <script src="bmcat.js"></script>
 <script src="zones.js"></script>
+<script src="meals.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
