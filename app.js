@@ -151,10 +151,15 @@ S.cTiers = clean(S.cTiers, REFINE_TIERS, [5, 6, 7, 8]);
 if (!FAM[S.cFam]) S.cFam = "stone";
 if (!S.limits || typeof S.limits !== "object" || Array.isArray(S.limits)) S.limits = {};
 if (!["margin", "stack", "tier"].includes(S.rSort)) S.rSort = "margin";
-let saveTimer;
+let saveTimer = 0;
+function flushSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer); saveTimer = 0;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+}
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }, 300);
+  saveTimer = setTimeout(flushSave, 300);
 }
 
 // ---------- форматирование ----------
@@ -1124,7 +1129,7 @@ function openRow(key) {
 // ---------- специализации: сколько фокуса уходит на самом деле ----------
 // Из игровых данных (achievements.json, gamedata.json): каждый уровень ветки даёт 2,5% эффективности своему предмету
 // и немного — всей категории; каждые 100% эффективности уменьшают расход фокуса вдвое (1,00695555 ^ 100 = 2)
-const SPEC_OWN = 2.5, SPEC_CUT = 1.00695555005672, SPEC_MAX = 120;
+const SPEC_OWN = 2.5, SPEC_CUT = 1.00695555005672, SPEC_MAX = 100;
 // [ключ, подпись, бонус всей категории за уровень]
 const SPEC_NODES = {
   pot: [["BASE", "Алхимик", 0.3], ["HEAL", "Здоровье", 0.225], ["ENERGY", "Энергия", 0.225], ["REVIVE", "Гигант", 0.225], ["STONESKIN", "Защита", 0.225], ["SLOWFIELD", "Вязкая настойка", 0.225], ["COOLDOWN", "Яд", 0.225], ["CLEANSE", "Невидимость", 0.225],
@@ -1159,6 +1164,7 @@ function specPanel(id, groups, after) {
   }
   function hints() {
     const set = [];
+    box.querySelectorAll("[data-sp]").forEach((el) => { if (el !== document.activeElement) el.value = S.spec[el.dataset.sp] || ""; });
     for (const g of groups) for (const [k, l] of SPEC_NODES[g]) {
       const n = specLvl(g, k); if (n) set.push(`${groups.length > 1 ? FAM[g].tab.toLowerCase() + " " + l : l.toLowerCase()} ${nf0.format(n)}`);
       box.querySelector(`[data-spm="${g}.${k}"]`).textContent = k === "BASE" ? "помогает всем" : mulTxt(specMul(g, k));
@@ -2073,18 +2079,23 @@ function bindFood() {
   });
   foodHint();
 }
-function bindSettings() {
+function fillSettings() {
   const st = S.settings;
   $("s-server").value = st.server; renderCityGrid();
+  for (const v of OPT_VIEWS) $(`s-tab-${v}`).checked = viewOn(v);
+  $("s-mode").value = st.mode; $("s-age").value = st.age; $("s-pick").value = st.pick || "mid";
+  $("s-rrr").value = st.rrr; $("s-rrrc").value = st.rrrc; $("s-fee").value = st.fee; foodHint();
+  $("s-margin").value = st.margin; $("s-buffer").value = st.buffer; $("s-relist").value = st.relist ?? 0; $("s-buy").value = st.order ? "order" : "now";
+  $("s-bfam").value = st.bonusFam || ""; $("s-bpct").value = String(st.bonusPct || 10);
+  ["s-m1", "s-m2", "s-m3"].forEach((id, i) => ($(id).value = st.m[i]));
+}
+function bindSettings() {
+  const st = S.settings;
+  fillSettings(); bindFood();
   for (const v of OPT_VIEWS) {
     const el = $(`s-tab-${v}`); el.checked = viewOn(v);
     el.addEventListener("change", () => { st.tabs = { ...st.tabs, [v]: el.checked }; save(); applyTabs(); if (!el.checked && S.view === v) location.hash = "refine"; if (v === "fav") rerenderAll(); });
   }
-  $("s-mode").value = st.mode; $("s-age").value = st.age; $("s-pick").value = st.pick || "mid";
-  $("s-rrr").value = st.rrr; $("s-rrrc").value = st.rrrc; $("s-fee").value = st.fee; bindFood();
-  $("s-margin").value = st.margin; $("s-buffer").value = st.buffer; $("s-relist").value = st.relist ?? 0; $("s-buy").value = st.order ? "order" : "now";
-  $("s-bfam").value = st.bonusFam || ""; $("s-bpct").value = String(st.bonusPct || 10);
-  ["s-m1", "s-m2", "s-m3"].forEach((id, i) => ($(id).value = st.m[i]));
   const on = (id, fn, ev = "input") => $(id).addEventListener(ev, (e) => { fn(e.target); save(); rerenderAll(); });
   on("s-rrr", (el) => (st.rrr = el.value), "change"); on("s-rrrc", (el) => (st.rrrc = el.value));
   on("s-fee", (el) => (st.fee = el.value), "change");
@@ -4000,6 +4011,34 @@ function route() {
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => { location.hash = b.dataset.view; }));
 window.addEventListener("hashchange", route);
+
+// Сайт открыт в двух вкладках: каждая пишет в хранилище всё своё состояние целиком, и старая затирала бы изменения новой.
+// Поэтому перед работой вкладка забирает то, что записали другие. S, J и L — настройки, старый журнал и журнал по письмам
+function adoptStorage() {
+  if (saveTimer) return; // свои правки ещё не записаны — не теряем их
+  const read = (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let changed = false;
+  const st = read(KEY);
+  if (st) {
+    for (const k of KEYS) if (k !== "view" && k in st && !same(S[k], st[k])) { S[k] = st[k]; changed = true; }
+    if (st.calc && !same(S.calc, st.calc)) { Object.assign(S.calc, st.calc); changed = true; }
+    if (st.jf && !same(S.jf, st.jf)) { S.jf = { ...S.jf, ...st.jf }; changed = true; }
+    if (st.settings && !same(S.settings, st.settings)) { Object.assign(S.settings, st.settings); fillSettings(); applyTabs(); changed = true; }
+  }
+  const j = read(JKEY), l = read(J2KEY);
+  if (j && Array.isArray(j.cycles) && !same(J, j)) { J = j; changed = true; }
+  if (l && Array.isArray(l.entries) && !same(L, l)) { L = l; changed = true; }
+  if (!changed) return;
+  if (S.view === "refine") renderRefineControls();
+  if (S.view === "prices") renderPricesControls();
+  if (S.view === "calc") buildTiers();
+  rerenderAll();
+}
+window.addEventListener("storage", (e) => { if ([KEY, JKEY, J2KEY].includes(e.key)) adoptStorage(); });
+window.addEventListener("pageshow", (e) => { if (e.persisted) adoptStorage(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) flushSave(); else adoptStorage(); });
+window.addEventListener("pagehide", flushSave);
 
 setTheme(document.documentElement.dataset.theme === "aurora" ? "aurora" : "glass");
 bindSettings(); sumHint(); applyTabs();
