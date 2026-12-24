@@ -34,7 +34,7 @@ for x in L(items["consumableitem"]):
             assert ru.get(i), i
             names[i] = ru[i]
 j = lambda v: json.dumps(v, ensure_ascii=False, separators=(",", ":"))
-print("/* Рецепты еды из игровых данных — собрано tools/build_meals.py, руками не править.\n   [id, фокус за крафт, порций за крафт, [[ингредиент, кол-во]…], ценность 1 шт. (для платы станции)] */")
+print("/* Рецепты еды из игровых данных — собрано tools/build_meals.py, руками не править.\n   [id, фокус за 1 шт., порций за крафт, [[ингредиент, кол-во]…], ценность 1 шт. (для платы станции)] */")
 print("const MEALS = [\n" + ",\n".join(j(m) for m in sorted(meals, key=lambda m: (m[0][1], m[0]))) + "\n];")
 print("// не возвращаются при крафте (maxreturnamount = 0)\nconst MEAL_NORET = " + j(sorted(noret)) + ";")
 print("Object.assign(RU_NAMES, " + j(names) + ");")

@@ -1180,13 +1180,13 @@ function specPanel(id, groups, after) {
 }
 const FOCUS_DAY = 10000; // столько фокуса набирается за сутки с премиумом
 // фокус: сколько серебра даёт 1 очко. Фокус поднимает бонус производства на 59%;
-// очки тратятся на каждый крафт, включая перекрафт возврата, поэтому на 1 шт. выхода уходит F / (шт. за крафт)
+// очки тратятся на каждую единицу выхода, включая сделанное из возврата
 const FOCUS = { 3: 31, 4: 54, 5: 94, 6: 164, 7: 287, 8: 503, 9: 880, 10: 1539, 11: 2694, 12: 4714 };
 function focusInfo(r) {
   if (!r.ok) return null;
   const c = r.c, pb = 1 / c.k - 1, kf = 1 / (1 + pb + 0.59);
-  const inputs = N[r.t] * r.raw.paid + r.prev.paid, m = stoneMult(r);
-  const F = FOCUS[FAM[r.f].stone ? r.t : r.t + r.e] || 0, mul = specMul(r.f, String(r.t)), perOut = F * mul / m;
+  const inputs = N[r.t] * r.raw.paid + r.prev.paid;
+  const F = FOCUS[FAM[r.f].stone ? r.t : r.t + r.e] || 0, mul = specMul(r.f, String(r.t)), perOut = F * mul; // F — за каждый блок на выходе, поэтому на m не делим
   const costF = inputs * kf + stationFee(r.t, r.e, c), gain = inputs * (c.k - kf);
   return { kf, rf: 1 - kf, costF, profit: r.effSell - costF, gain, perOut, perPoint: perOut ? gain / perOut : NaN, stackFocus: perOut * STACK, mul };
 }
@@ -2297,7 +2297,7 @@ async function openFish(force = false) {
 
 // ---------- вкладки «Зелья» и «Еда» ----------
 // Устроены одинаково: функции ниже принимают вид крафта K (CR.pot или CR.meal) с его рецептами, возвратом и подписями
-// Рецепты — из игровых данных: [id, фокус за крафт, зелий за крафт, [[ингредиент, кол-во]…]]
+// Рецепты — из игровых данных: [id, фокус за 1 шт. (не за крафт: сверено с игрой, 5 гигантов T7 = 5 × 1020 до скидок), зелий за крафт, [[ингредиент, кол-во]…]]
 const POTS = [["T2_POTION_HEAL",56,5,[["T2_AGARIC",8]]],["T2_POTION_ENERGY",56,5,[["T2_AGARIC",8]]],["T3_POTION_REVIVE",56,5,[["T3_COMFREY",8]]],["T3_POTION_STONESKIN",56,5,[["T3_COMFREY",8]]],["T3_POTION_SLOWFIELD",56,5,[["T3_COMFREY",8]]],["T3_POTION_ACID",56,10,[["T3_ALCHEMY_RARE_DIREBEAR",1],["T3_COMFREY",16]]],["T3_POTION_MOB_RESET",56,10,[["T3_ALCHEMY_RARE_PANTHER",1],["T3_COMFREY",16]]],["T5_POTION_MOB_RESET",294,10,[["T5_ALCHEMY_RARE_PANTHER",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T2_AGARIC",12]]],["T7_POTION_MOB_RESET",1272,10,[["T7_ALCHEMY_RARE_PANTHER",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T3_COMFREY",72],["T2_AGARIC",36],["T7_ALCOHOL",36]]],["T3_POTION_CLEANSE2",56,10,[["T3_ALCHEMY_RARE_ENT",1],["T3_COMFREY",16]]],["T5_POTION_CLEANSE2",298,10,[["T5_ALCHEMY_RARE_ENT",1],["T5_TEASEL",48],["T3_COMFREY",24],["T4_BUTTER",12]]],["T7_POTION_CLEANSE2",1283,10,[["T7_ALCHEMY_RARE_ENT",1],["T7_MULLEIN",144],["T4_BURDOCK",72],["T3_COMFREY",72],["T6_BUTTER",36],["T7_ALCOHOL",36]]],["T5_POTION_ACID",294,10,[["T5_ALCHEMY_RARE_DIREBEAR",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T4_MILK",12]]],["T7_POTION_ACID",1296,10,[["T7_ALCHEMY_RARE_DIREBEAR",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T6_ALCOHOL",72],["T6_MILK",36],["T7_ALCOHOL",36]]],["T4_POTION_BERSERK",56,10,[["T3_ALCHEMY_RARE_WEREWOLF",1],["T4_BURDOCK",16]]],["T6_POTION_BERSERK",298,10,[["T5_ALCHEMY_RARE_WEREWOLF",1],["T6_FOXGLOVE",48],["T2_AGARIC",24],["T6_ALCOHOL",12]]],["T8_POTION_BERSERK",1307,10,[["T7_ALCHEMY_RARE_WEREWOLF",1],["T8_YARROW",144],["T3_COMFREY",72],["T6_ALCOHOL",72],["T7_ALCOHOL",36],["T8_ALCOHOL",36]]],["T8_POTION_CLEANSE",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_COOLDOWN",84,5,[["T4_BURDOCK",8],["T3_COMFREY",4]]],["T6_POTION_COOLDOWN",378,5,[["T6_FOXGLOVE",24],["T5_TEASEL",12],["T3_COMFREY",12],["T6_MILK",6]]],["T8_POTION_COOLDOWN",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_ENERGY",210,5,[["T4_BURDOCK",24],["T4_MILK",6]]],["T6_POTION_ENERGY",768,5,[["T6_FOXGLOVE",72],["T6_MILK",18],["T6_ALCOHOL",18]]],["T4_POTION_GATHER",61,10,[["T3_ALCHEMY_RARE_ELEMENTAL",1],["T4_BUTTER",16]]],["T6_POTION_GATHER",310,10,[["T5_ALCHEMY_RARE_ELEMENTAL",1],["T6_BUTTER",48],["T6_FOXGLOVE",24],["T5_TEASEL",12]]],["T8_POTION_GATHER",1319,10,[["T7_ALCHEMY_RARE_ELEMENTAL",1],["T8_BUTTER",144],["T8_YARROW",72],["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T8_ALCOHOL",36]]],["T4_POTION_HEAL",210,5,[["T4_BURDOCK",24],["T3_EGG",6]]],["T6_POTION_HEAL",768,5,[["T6_FOXGLOVE",72],["T5_EGG",18],["T6_ALCOHOL",18]]],["T4_POTION_LAVA",56,10,[["T3_ALCHEMY_RARE_IMP",1],["T4_MILK",16]]],["T6_POTION_LAVA",294,10,[["T5_ALCHEMY_RARE_IMP",1],["T6_MILK",48],["T6_FOXGLOVE",24],["T3_EGG",12]]],["T8_POTION_LAVA",1272,10,[["T7_ALCHEMY_RARE_IMP",1],["T8_MILK",144],["T8_YARROW",72],["T7_MULLEIN",72],["T5_EGG",36],["T8_ALCOHOL",36]]],["T4_POTION_LIFEWARD",56,10,[["T4_ALCHEMY_RARE_DRAGONAREA",1],["T4_BURDOCK",16]]],["T6_POTION_LIFEWARD",294,10,[["T6_ALCHEMY_RARE_DRAGONAREA",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T2_AGARIC",12]]],["T8_POTION_LIFEWARD",1296,10,[["T8_ALCHEMY_RARE_DRAGONAREA",1],["T8_YARROW",144],["T7_MULLEIN",72],["T5_TEASEL",72],["T2_AGARIC",36],["T8_ALCOHOL",36]]],["T5_POTION_REVIVE",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_REVIVE",1020,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_SLOWFIELD",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_SLOWFIELD",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_STONESKIN",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T4_MILK",6]]],["T7_POTION_STONESKIN",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T6_MILK",18],["T7_ALCOHOL",18]]],["T4_POTION_TORNADO",56,10,[["T3_ALCHEMY_RARE_EAGLE",1],["T4_BURDOCK",16]]],["T6_POTION_TORNADO",294,10,[["T5_ALCHEMY_RARE_EAGLE",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T3_EGG",12]]],["T8_POTION_TORNADO",1296,10,[["T7_ALCHEMY_RARE_EAGLE",1],["T8_YARROW",144],["T7_MULLEIN",72],["T7_ALCOHOL",72],["T5_EGG",36],["T8_ALCOHOL",36]]]];
 // возврат при алхимии: Брецилиэн даёт +15% к крафту зелий (бонус производства 0,18 + 0,15), фокус — ещё +0,59
 const POT_RRR = { brec: [0.248, 0.479], city: [0.152, 0.435] };
@@ -2350,7 +2350,7 @@ function craftRows(K, usePick = true, only = null) {
     const costF = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, rf), 0) / out + st;
     // без фокуса крафт в минусе — экономия сначала гасит убыток, поэтому считаем не больше самой прибыли
     const inputs = parts.reduce((a, x) => a + x.n * x.o.paid, 0);
-    const mul = specMul(K.k, specNode(id)), fo = F * mul / out; // фокус на 1 шт. с твоими специализациями
+    const mul = specMul(K.k, specNode(id)), fo = F * mul; // фокус на 1 шт. с твоими специализациями
     return { id, ing: parts, sell, ok: true, cost, net, profit, mul, fo, margin: profit / cost, perPoint: F ? Math.min(gain, net - costF) / fo : NaN, out, F, r, rf, inputs, st, profitF: net - costF, custom: !!pk };
   });
 }
@@ -2424,7 +2424,7 @@ function craftDet(K, r) {
     + kv("Вложить на стак", fmtBig(r.cost * STACK, false))
     + (isFinite(r.perPoint) ? kv("Серебро за очко фокуса", fmt(r.perPoint)) : "")
     + (crS(K, "Focus") ? "" : kv(`С фокусом (возврат ${fmtPct(r.rf)})`, fmtBig(r.profitF * STACK) + " за стак", r.profitF >= 0 ? "pos" : "neg"))
-    + (r.F ? kv("Фокуса на крафт", r.mul > 0.995 ? fmt(r.F) : `<span class="k">${fmt(r.F)} →</span> ${fmt(r.F * r.mul)}`)
+    + (r.F ? kv(`Фокуса на крафт (${r.out} шт.)`, r.mul > 0.995 ? fmt(r.F * r.out) : `<span class="k">${fmt(r.F * r.out)} →</span> ${fmt(r.F * r.out * r.mul)}`)
       + `<p class="dn">${r.mul > 0.995 ? "Без специализации — впиши свои уровни в «Мои специализации» над таблицей" : `${specName(K.k, specNode(r.id)) || K.w.one}: ${mulTxt(r.mul)} за специализации`}. На стак ~${nf0.format(r.fo * STACK)}</p>` + focusDay(r) : "")
     + `</div>`;
   return h + `</div></div>`;
