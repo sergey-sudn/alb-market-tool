@@ -1163,13 +1163,18 @@ function specPanel(id, groups, after) {
     });
   }
   function hints() {
-    const set = [];
     box.querySelectorAll("[data-sp]").forEach((el) => { if (el !== document.activeElement) el.value = S.spec[el.dataset.sp] || ""; });
-    for (const g of groups) for (const [k, l] of SPEC_NODES[g]) {
-      const n = specLvl(g, k); if (n) set.push(`${groups.length > 1 ? FAM[g].tab.toLowerCase() + " " + l : l.toLowerCase()} ${nf0.format(n)}`);
-      box.querySelector(`[data-spm="${g}.${k}"]`).textContent = k === "BASE" ? "помогает всем" : mulTxt(specMul(g, k));
+    const parts = [];
+    for (const g of groups) {
+      // сумма веток без «Алхимика» / «Повара» — как число на доске судьбы (644/1600), чтобы сразу видеть расхождение
+      const nodes = SPEC_NODES[g].filter((n) => n[0] !== "BASE"), base = SPEC_NODES[g].find((n) => n[0] === "BASE");
+      const sum = nodes.reduce((a, n) => a + specLvl(g, n[0]), 0), b = base ? specLvl(g, "BASE") : 0;
+      if (sum || b) parts.push(base ? `${base[1]} ${b}/100 · специализации <b>${sum}/${nodes.length * 100}</b>` : `${FAM[g].tab} <b>${sum}/${nodes.length * 100}</b>`);
+      for (const [k] of SPEC_NODES[g]) box.querySelector(`[data-spm="${g}.${k}"]`).textContent = k === "BASE" ? "помогает всем" : mulTxt(specMul(g, k));
     }
-    box.querySelector("[data-spsum]").textContent = set.length ? set.slice(0, 6).join(" · ") + (set.length > 6 ? ` и ещё ${set.length - 6}` : "") : "не заданы — фокус считается без них";
+    const sm = box.querySelector("[data-spsum]");
+    sm.innerHTML = parts.join(" · ") || "не заданы — фокус считается без них";
+    sm.title = parts.length ? "Сумма уровней — сверь с числом на доске судьбы" : "";
   }
   hints();
 }
