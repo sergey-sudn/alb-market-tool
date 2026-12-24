@@ -80,6 +80,7 @@ const S = {
   pFams: ["stone", "fiber"], pTiers: [5, 6, 7, 8], pKind: "all", pEnchs: [0], pMode: "order", pMat: "resale", pItem: null,
   rFams: [...FAMS], rTiers: [5, 6, 7, 8], rEnchs: [0], rOnlyPlus: false, rSort: "margin", rTop: "margin", shopStacks: 1, limits: {},
   cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false, potFee: "500", potVol: "",
+  spec: {}, // уровни специализаций: { "pot.BASE": 100, "pot.REVIVE": 100, "stone.7": 100 … }
   // potFee / mealFee — плата на станке за 100 еды, у каждой вкладки своя (у переработки — settings.food);
   // potVol / mealVol — прятать то, что продаётся меньше этого числа в день
   mealWhere: "caer", mealFocus: false, mealPlus: false, mealTiers: [1, 2, 3, 4, 5, 6, 7, 8], mealEnchs: [0, 1, 2, 3], mealSort: "margin", mealDir: -1, mealTop: "margin", mealFav: false, mealFee: "500", mealVol: "100",
@@ -90,7 +91,7 @@ const S = {
 for (const f of FAMS) S.calc[f] = emptyCalc();
 function emptyCalc() { const o = {}; for (const t of REFINE_TIERS) o[t] = { raw: null, prev: null, sell: null, own: false, note: {} }; return o; }
 
-const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "potFee", "potVol", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
+const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "potFee", "potVol", "spec", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved) {
@@ -125,11 +126,12 @@ S.settings.tabs = { ...DEF.tabs, ...(S.settings.tabs || {}) };
 S.settings.sellC = clean(S.settings.sellC, CITIES, [...DEF.sellC]);
 S.rTiers = clean(S.rTiers, REFINE_TIERS, [5, 6, 7, 8]);
 S.potTiers = clean(S.potTiers, [2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8]);
-if (!["margin", "profit", "vol"].includes(S.potSort)) S.potSort = "margin";
+if (!S.spec || typeof S.spec !== "object" || Array.isArray(S.spec)) S.spec = {};
+if (!["margin", "profit", "vol", "focus"].includes(S.potSort)) S.potSort = "margin";
 if (S.potDir !== 1) S.potDir = -1;
 S.mealTiers = clean(S.mealTiers, [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]);
 S.mealEnchs = clean(S.mealEnchs, [0, 1, 2, 3], [0, 1, 2, 3]);
-if (!["margin", "profit", "vol"].includes(S.mealSort)) S.mealSort = "margin";
+if (!["margin", "profit", "vol", "focus"].includes(S.mealSort)) S.mealSort = "margin";
 if (S.mealDir !== 1) S.mealDir = -1;
 if (!Array.isArray(S.fav)) S.fav = [];
 S.fav = [...new Set(S.fav.filter((x) => typeof x === "string"))];
@@ -1029,6 +1031,7 @@ function refineRows(all) {
 }
 const SORTS = [["margin", "Маржа"], ["stack", "За стак"], ["tier", "По тиру"]];
 function renderRefineControls() {
+  specPanel("r-spec", FAMS, () => renderRefine());
   famChips($("r-fam"), S.rFams, (v) => { S.rFams = v; save(); openRefine(); });
   chips($("r-tiers"), tierItems(REFINE_TIERS), (v) => S.rTiers.includes(v), (v) => { S.rTiers = toggleIn(S.rTiers, v, REFINE_TIERS); save(); openRefine(); }, tierCls);
   chips($("r-ench"), ENCH_ITEMS, (v) => S.rEnchs.includes(v), (v) => { S.rEnchs = toggleIn(S.rEnchs, v, ENCHS); save(); openRefine(); }, enchCls);
@@ -1103,7 +1106,7 @@ function renderRefineWidgets(all) {
   const tp = tops[S.rTop] ? S.rTop : "margin", cur = tops[tp];
   const already = S.settings.rrr === "0.539" || S.settings.rrr === "0.435";
   h += `<div class="panel widget span2 tops"><div class="w-head"><div class="seg" role="group" aria-label="Список">${[["margin", "По марже"], ["stack", "За стак"], ["focus", "На фокус"]].map(([v, l]) => `<button type="button" data-top="${v}" aria-pressed="${v === tp}">${l}</button>`).join("")}</div>`
-    + `<span class="k">${tp === "focus" ? "серебра на 1 очко фокуса, без учёта специализации" : ""}</span></div>`
+    + `<span class="k">${tp === "focus" ? "серебра на 1 очко фокуса, с твоими специализациями" : ""}</span></div>`
     + (tp === "focus" && already ? `<p class="w-empty">В «Условиях» уже выбран возврат с фокусом. Чтобы сравнить, выбери возврат без фокуса: тогда видно, сколько добавляет фокус.</p>`
       : !cur.rows.length ? `<p class="w-empty">Пока нечего показать.</p>`
       : `<div class="tl">${cur.rows.slice(0, 5).map((r) => `<button type="button" class="tl-row" data-key="${rowKey(r)}">${icon(r.id, 38)}<span class="tl-name">${esc(itemLabel(r.id))}</span><span class="tl-v"><b class="pos">${cur.val(r)}</b><span class="age">${cur.sub(r)}</span></span></button>`).join("")}</div>`)
@@ -1118,6 +1121,53 @@ function openRow(key) {
   const el = document.querySelector(`${isMobile() ? "#r-cards .card" : "#r-table tr.rrow"}[data-key="${key}"]`);
   if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
 }
+// ---------- специализации: сколько фокуса уходит на самом деле ----------
+// Из игровых данных (achievements.json, gamedata.json): каждый уровень ветки даёт 2,5% эффективности своему предмету
+// и немного — всей категории; каждые 100% эффективности уменьшают расход фокуса вдвое (1,00695555 ^ 100 = 2)
+const SPEC_OWN = 2.5, SPEC_CUT = 1.00695555005672, SPEC_MAX = 120;
+// [ключ, подпись, бонус всей категории за уровень]
+const SPEC_NODES = {
+  pot: [["BASE", "Алхимик", 0.3], ["HEAL", "Здоровье", 0.225], ["ENERGY", "Энергия", 0.225], ["REVIVE", "Гигант", 0.225], ["STONESKIN", "Защита", 0.225], ["SLOWFIELD", "Вязкая настойка", 0.225], ["COOLDOWN", "Яд", 0.225], ["CLEANSE", "Невидимость", 0.225],
+    ["ACID", "Кислотное", 0.1125], ["MOB_RESET", "Успокаивающее", 0.1125], ["CLEANSE2", "Очищающее", 0.1125], ["BERSERK", "Берсерк", 0.1125], ["LAVA", "Адское пламя", 0.1125], ["GATHER", "Собиратель", 0.1125], ["TORNADO", "Буря в стакане", 0.1125], ["LIFEWARD", "Обереги", 0.1125], ["ALCOHOL", "Самогон", 0.225]],
+  meal: [["BASE", "Повар", 0.3], ["SOUP", "Супы", 0.3], ["SALAD", "Салаты", 0.3], ["PIE", "Пироги", 0.3], ["OMELETTE", "Омлеты", 0.3], ["ROAST", "Жареное", 0.3], ["STEW", "Жаркое", 0.3], ["SANDWICH", "Сэндвичи", 0.3], ["PRODUCTS", "Мука, хлеб, масло", 0.3], ["MEAT", "Мясо", 0.3]],
+};
+for (const f of FAMS) SPEC_NODES[f] = REFINE_TIERS.map((t) => [String(t), `T${t}`, 0.3]);
+const specLvl = (g, n) => Math.min(SPEC_MAX, Math.max(0, num(S.spec[`${g}.${n}`]) || 0));
+// доля фокуса, которая остаётся: 1 — без специализации, 0,1 — в десять раз меньше
+function specMul(g, node) {
+  const eff = SPEC_NODES[g].reduce((a, [k, , all]) => a + specLvl(g, k) * (all + (k === node && k !== "BASE" ? SPEC_OWN : 0)), 0);
+  return SPEC_CUT ** -eff;
+}
+// ветка рецепта: T7_POTION_REVIVE → REVIVE, T7_MEAL_OMELETTE_FISH@1 → OMELETTE. Жареная рыба и салат из водорослей ветки не имеют
+const specNode = (id) => ((/_POTION_([A-Z0-9_]+)/.exec(id) || /_MEAL_(SOUP|SALAD|PIE|OMELETTE|ROAST|STEW|SANDWICH)(?![A-Z])/.exec(id) || [])[1] || "");
+const specName = (g, node) => (SPEC_NODES[g].find((x) => x[0] === node) || [])[1] || "";
+const mulTxt = (m) => (m > 0.995 ? "" : `−${nf0.format((1 - m) * 100)}%`);
+// панель «Специализации»: рисуется один раз, при вводе обновляются только подписи — поле не теряет курсор
+function specPanel(id, groups, after) {
+  const box = $(id); if (!box) return;
+  const fld = (g, [k, l]) => `<label class="sp-f"><span class="sp-n">${l}</span><input class="in" type="number" min="0" max="${SPEC_MAX}" step="1" inputmode="numeric" placeholder="0" data-sp="${g}.${k}" value="${specLvl(g, k) || ""}" aria-label="${esc(groups.length > 1 ? `${FAM[g].tab} ${l}` : l)}, уровень"><small data-spm="${g}.${k}"></small></label>`;
+  if (!box.dataset.ready) {
+    box.dataset.ready = "1";
+    box.innerHTML = `<summary>${CHEV}<b>Мои специализации</b><span class="k" data-spsum></span></summary><div class="sp-in">`
+      + groups.map((g) => `<div class="sp-row${groups.length > 1 ? " fam" : ""}">${groups.length > 1 ? `<span class="sp-fam">${FAM[g].tab}</span>` : ""}<div class="sp-grid">${SPEC_NODES[g].map((n) => fld(g, n)).join("")}</div></div>`).join("")
+      + `<p class="dn">Впиши уровни с доски судьбы — пустое поле считается нулём. Рядом с полем видно, на сколько меньше фокуса уходит на крафт. Соседние ветки тоже немного помогают, это учтено. Хранится в этом браузере.</p></div>`;
+    box.querySelectorAll("[data-sp]").forEach((el) => {
+      el.addEventListener("input", () => { const v = Math.min(SPEC_MAX, Math.max(0, num(el.value) || 0)); if (v) S.spec[el.dataset.sp] = v; else delete S.spec[el.dataset.sp]; save(); hints(); });
+      el.addEventListener("change", () => { el.value = S.spec[el.dataset.sp] || ""; after(); });
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); });
+    });
+  }
+  function hints() {
+    const set = [];
+    for (const g of groups) for (const [k, l] of SPEC_NODES[g]) {
+      const n = specLvl(g, k); if (n) set.push(`${groups.length > 1 ? FAM[g].tab.toLowerCase() + " " + l : l.toLowerCase()} ${nf0.format(n)}`);
+      box.querySelector(`[data-spm="${g}.${k}"]`).textContent = k === "BASE" ? "помогает всем" : mulTxt(specMul(g, k));
+    }
+    box.querySelector("[data-spsum]").textContent = set.length ? set.slice(0, 6).join(" · ") + (set.length > 6 ? ` и ещё ${set.length - 6}` : "") : "не заданы — фокус считается без них";
+  }
+  hints();
+}
+const FOCUS_DAY = 10000; // столько фокуса набирается за сутки с премиумом
 // фокус: сколько серебра даёт 1 очко. Фокус поднимает бонус производства на 59%;
 // очки тратятся на каждый крафт, включая перекрафт возврата, поэтому на 1 шт. выхода уходит F / (шт. за крафт)
 const FOCUS = { 3: 31, 4: 54, 5: 94, 6: 164, 7: 287, 8: 503, 9: 880, 10: 1539, 11: 2694, 12: 4714 };
@@ -1125,9 +1175,9 @@ function focusInfo(r) {
   if (!r.ok) return null;
   const c = r.c, pb = 1 / c.k - 1, kf = 1 / (1 + pb + 0.59);
   const inputs = N[r.t] * r.raw.paid + r.prev.paid, m = stoneMult(r);
-  const F = FOCUS[FAM[r.f].stone ? r.t : r.t + r.e] || 0, perOut = F / m;
+  const F = FOCUS[FAM[r.f].stone ? r.t : r.t + r.e] || 0, mul = specMul(r.f, String(r.t)), perOut = F * mul / m;
   const costF = inputs * kf + stationFee(r.t, r.e, c), gain = inputs * (c.k - kf);
-  return { kf, rf: 1 - kf, costF, profit: r.effSell - costF, gain, perOut, perPoint: perOut ? gain / perOut : NaN, stackFocus: perOut * STACK };
+  return { kf, rf: 1 - kf, costF, profit: r.effSell - costF, gain, perOut, perPoint: perOut ? gain / perOut : NaN, stackFocus: perOut * STACK, mul };
 }
 function goCalc(f, t, key) {
   S.cFam = f; if (!S.cTiers.includes(t)) S.cTiers = toggleIn(S.cTiers, t, REFINE_TIERS);
@@ -1398,7 +1448,7 @@ function focusKv(r) {
   const f = focusInfo(r); if (!f) return "";
   if (S.settings.rrr === "0.539" || S.settings.rrr === "0.435") return "";
   return `<div class="dl"><span>С фокусом (возврат ${fmtPct(f.rf)})</span><b class="${f.profit >= 0 ? "pos" : "neg"}">${fmtBig(f.profit * STACK)} за стак</b></div>`
-    + `<p class="dn">Фокуса на стак ~${nf0.format(f.stackFocus)} без специализации, ${fmt(f.perPoint)} серебра за очко</p>`;
+    + `<p class="dn">Фокуса на стак ~${nf0.format(f.stackFocus)}${f.mul > 0.995 ? " без специализации" : ` (${mulTxt(f.mul)} за специализацию)`}, ${fmt(f.perPoint)} серебра за очко</p>`;
 }
 // обработчики внутри раскрытых деталей
 function bindDet(root) {
@@ -2245,7 +2295,7 @@ const POT_TIERS = [2, 3, 4, 5, 6, 7, 8], MEAL_TIERS = [1, 2, 3, 4, 5, 6, 7, 8], 
 const potValue = (ing, out) => ing.reduce((a, [i, n]) => a + (i.includes("_ALCHEMY_RARE_") ? 0 : n * 40), 0) / out;
 const craftEnch = (id) => +((/@(\d)$/.exec(id) || [0, 0])[1]);
 // сортировка таблицы: по марже, прибыли с 1 шт. или объёму продаж в день
-const CRAFT_SORT = { margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) => (isFinite(r.sell.vol) ? r.sell.vol : -1) };
+const CRAFT_SORT = { focus: (r) => (isFinite(r.perPoint) ? r.perPoint : -1e9), margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) => (isFinite(r.sell.vol) ? r.sell.vol : -1) };
 // pick[id] = { ing: { [ингредиент]: город }, sell: город } — свой выбор городов в деталях; open — раскрытые строки.
 // Живут, пока открыта страница; свой выбор сбрасывается и при «Обновить» — как в «Переработке»
 const CR = {
@@ -2284,7 +2334,8 @@ function craftRows(K, usePick = true, only = null) {
     const costF = parts.reduce((a, x) => a + x.n * x.o.paid * keep(x, rf), 0) / out + st;
     // без фокуса крафт в минусе — экономия сначала гасит убыток, поэтому считаем не больше самой прибыли
     const inputs = parts.reduce((a, x) => a + x.n * x.o.paid, 0);
-    return { id, ing: parts, sell, ok: true, cost, net, profit, margin: profit / cost, perPoint: F ? Math.min(gain, net - costF) / (F / out) : NaN, out, F, r, rf, inputs, st, profitF: net - costF, custom: !!pk };
+    const mul = specMul(K.k, specNode(id)), fo = F * mul / out; // фокус на 1 шт. с твоими специализациями
+    return { id, ing: parts, sell, ok: true, cost, net, profit, mul, fo, margin: profit / cost, perPoint: F ? Math.min(gain, net - costF) / fo : NaN, out, F, r, rf, inputs, st, profitF: net - costF, custom: !!pk };
   });
 }
 // обычная цена ингредиента: сделки за неделю во всех отмеченных городах (купить можно где угодно).
@@ -2296,6 +2347,12 @@ function priceLevel(p, ref) {
   if (p <= ref.p20) return "cheap";
   if (p > ref.p80) return "dear";
   return "";
+}
+// сколько выйдет на суточный фокус и сколько из этого купят
+function focusDay(r) {
+  const n = FOCUS_DAY / r.fo; if (!isFinite(n) || !(r.profitF > 0)) return "";
+  const share = isFinite(r.sell.vol) && r.sell.vol > 0 ? n / r.sell.vol : NaN;
+  return `<p class="dn">10 000 фокуса (сутки с премиумом) — это ~${nf0.format(n)} шт. и ${fmtBig(n * r.profitF)} прибыли${share > 0.3 ? `. <span class="warn-t">Это ${fmtPct(Math.round(share * 100) / 100)} дневных продаж в ${esc(r.sell.city)} — в одном городе столько за день вряд ли раскупят</span>` : ""}</p>`;
 }
 const potRows = (usePick) => craftRows(CR.pot, usePick);
 function craftDet(K, r) {
@@ -2351,7 +2408,8 @@ function craftDet(K, r) {
     + kv("Вложить на стак", fmtBig(r.cost * STACK, false))
     + (isFinite(r.perPoint) ? kv("Серебро за очко фокуса", fmt(r.perPoint)) : "")
     + (crS(K, "Focus") ? "" : kv(`С фокусом (возврат ${fmtPct(r.rf)})`, fmtBig(r.profitF * STACK) + " за стак", r.profitF >= 0 ? "pos" : "neg"))
-    + (r.F ? `<p class="dn">Фокуса на стак ~${nf0.format(r.F / r.out * STACK)} без специализации</p>` : "")
+    + (r.F ? kv("Фокуса на крафт", r.mul > 0.995 ? fmt(r.F) : `<span class="k">${fmt(r.F)} →</span> ${fmt(r.F * r.mul)}`)
+      + `<p class="dn">${r.mul > 0.995 ? "Без специализации — впиши свои уровни в «Мои специализации» над таблицей" : `${specName(K.k, specNode(r.id)) || K.w.one}: ${mulTxt(r.mul)} за специализации`}. На стак ~${nf0.format(r.fo * STACK)}</p>` + focusDay(r) : "")
     + `</div>`;
   return h + `</div></div>`;
 }
@@ -2472,7 +2530,7 @@ function openCraftRow(K, id) {
 }
 const renderPot = () => renderCraft(CR.pot), renderMeal = () => renderCraft(CR.meal);
 function renderCraft(K) {
-  const k0 = K.k, key = CRAFT_SORT[crS(K, "Sort")], dir = crS(K, "Dir"), tiers = crS(K, "Tiers"), enchs = K.enchs && crS(K, "Enchs");
+  const k0 = K.k, foc = crS(K, "Focus"), sort = !foc && crS(K, "Sort") === "focus" ? "margin" : crS(K, "Sort"), NCOL = foc ? 9 : 8, key = CRAFT_SORT[sort], dir = crS(K, "Dir"), tiers = crS(K, "Tiers"), enchs = K.enchs && crS(K, "Enchs");
   const favOnly = crS(K, "Fav") && viewOn("fav"), minVol = num(crS(K, "Vol")) || 0;
   const match = (r) => tiers.includes(potTier(r.id)) && (!enchs || enchs.includes(craftEnch(r.id))) && (!favOnly || S.fav.includes(r.id));
   // «Продажи от»: прячем то, что почти никто не покупает. Раскрытую строку не прячем
@@ -2481,6 +2539,7 @@ function renderCraft(K) {
   const rows = all.sort((a, b) => (a.ok !== b.ok ? (a.ok ? -1 : 1) : !a.ok ? 0 : dir * (key(a) - key(b)) || b.margin - a.margin));
   const shown = crS(K, "Plus") ? rows.filter((r) => r.ok && r.profit > 0) : rows, c0 = calcSettings();
   renderCraftWidgets(K, K.pick.size ? craftRows(K, false).filter((r) => match(r) && sells(r)) : all);
+  specPanel(`${k0}-spec`, [k0], () => renderCraft(K));
   const seg = (f, items) => `<span class="seg">${items.map(([v, l]) => `<button type="button" data-pk="${f}" data-v="${v}" aria-pressed="${String(crS(K, f)) === String(v)}">${l}</button>`).join("")}</span>`;
   const [r0, rf] = crRrr(K), ctrl = $(`${k0}-ctrl`), allT = tiers.length === K.tiers.length, allE = K.enchs && enchs.length === K.enchs.length;
   const sw = (f, l) => `<label class="switch"><input type="checkbox" data-psw="${f}"${crS(K, f) ? " checked" : ""}><span class="sw" aria-hidden="true"></span><span>${l}</span></label>`;
@@ -2494,7 +2553,7 @@ function renderCraft(K) {
     + pickSeg()
     + `<span class="k">возврат ${fmtPct(crS(K, "Focus") ? rf : r0)}</span>`
     + (few ? `<span class="k">скрыто по продажам: ${few}</span>` : "")
-    + `<span class="mob pot-sortm"><span class="fsum">Сортировка</span>${seg("Sort", [["margin", "маржа"], ["profit", "за 1 шт."], ["vol", "продажи"]])}</span>`;
+    + `<span class="mob pot-sortm"><span class="fsum">Сортировка</span>${seg("Sort", [["margin", "маржа"], ["profit", "за 1 шт."], ["vol", "продажи"], ...(foc ? [["focus", "за очко"]] : [])])}</span>`;
   const pickChips = (box, f, list, items, isAll, cls) => chips(box, [["all", "Все"], ...items], (v) => (v === "all" ? isAll : crS(K, f).includes(v) && !isAll),
     (v) => { S[k0 + f] = v === "all" ? [...list] : isAll ? [v] : toggleIn(crS(K, f), v, list); save(); renderCraft(K); }, cls);
   pickChips(ctrl.querySelector("[data-ptiers]"), "Tiers", K.tiers, tierItems(K.tiers), allT, (v) => (v === "all" ? "" : tierCls(v)));
@@ -2507,30 +2566,30 @@ function renderCraft(K) {
   });
   bindPickSeg(ctrl);
   const ingTip = (r) => r.ing.map((x) => `${itemLabel(x.id)} ×${x.n}: ${x.o ? `${fmt(x.o.price)} в ${x.o.city}${x.o.src === "order" ? " (свой ордер)" : ""}` : "нет цены"}`).join("\n") + (r.ok ? `\nНа выходе ${r.out} шт. за крафт` : "");
-  const sh = (k, label, tip) => { const on = crS(K, "Sort") === k; return `<th scope="col" aria-sort="${on ? (dir < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="sorth${on ? " on" : ""}" data-sort="${k}" title="${tip}">${label}<span class="arr" aria-hidden="true">${on ? (dir < 0 ? "↓" : "↑") : "↕"}</span></button></th>`; };
-  let h = `<thead><tr><th scope="col">${K.w.one}</th><th scope="col">Продажа</th><th scope="col">Город</th>${sh("vol", "В день", "Сортировать по объёму продаж в день")}${sh("profit", "За 1 шт.", "Сортировать по прибыли с 1 шт.")}${sh("margin", "Маржа", "Сортировать по марже")}<th scope="col" class="c-stack">За стак</th><th scope="col" class="c-spark" title="Средняя цена сделок по дням в городе продажи">14 дней</th></tr></thead><tbody>`, m = "";
+  const sh = (k, label, tip) => { const on = sort === k; return `<th scope="col" aria-sort="${on ? (dir < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="sorth${on ? " on" : ""}" data-sort="${k}" title="${tip}">${label}<span class="arr" aria-hidden="true">${on ? (dir < 0 ? "↓" : "↑") : "↕"}</span></button></th>`; };
+  let h = `<thead><tr><th scope="col">${K.w.one}</th><th scope="col">Продажа</th><th scope="col">Город</th>${sh("vol", "В день", "Сортировать по объёму продаж в день")}${sh("profit", "За 1 шт.", "Сортировать по прибыли с 1 шт.")}${sh("margin", "Маржа", "Сортировать по марже")}${foc ? sh("focus", "За очко", "Серебра на 1 очко фокуса с твоими специализациями") : ""}<th scope="col" class="c-stack">За стак</th><th scope="col" class="c-spark" title="Средняя цена сделок по дням в городе продажи">14 дней</th></tr></thead><tbody>`, m = "";
   if (!shown.length) {
     const msg = pending > 0 ? "Загружаю цены…" : favOnly && !S.fav.some((x) => x.includes(K.tag)) ? `В избранном пока нет ${K.w.favNo} — добавь ${K.w.add} звёздочкой или выключи «Только избранное».` : favOnly ? `Среди ${K.w.favSel} под эти фильтры ничего не попало.`
       : few && !all.length ? `Под фильтр «Продажи от ${nf0.format(minVol)}» ничего не попало — уменьши число.` : `${K.w.plus} в плюсе при этих условиях.`;
-    h += `<tr><td class="msg" colspan="8">${msg}</td></tr>`; m = `<div class="panel card"><span class="k">${msg}</span></div>`;
+    h += `<tr><td class="msg" colspan="${NCOL}">${msg}</td></tr>`; m = `<div class="panel card"><span class="k">${msg}</span></div>`;
   }
   for (const r of shown) {
     const name = `<div class="item">${fishIcon(r.id, 36)}<div class="iname"><b>${esc(itemLabel(r.id))}${r.custom ? ` <span class="tag ord" title="Города или цены выбраны вручную в деталях">свой выбор</span>` : ""}</b></div>${favBtn(r.id)}</div>`;
     const cls = r.ok && r.profit >= 0 ? "pos" : "neg";
     const open = K.open.has(r.id);
     h += `<tr tabindex="0" class="rrow${open ? " open" : ""}" data-key="${r.id}" aria-expanded="${open}"><td title="${esc(ingTip(r))}">${name.replace('<div class="item">', `<div class="item">${CHEV}`)}</td>`
-      + (r.ok ? `<td><b>${fmt(r.sell.price)}${r.sell.manual ? MSTAR : ""}</b></td><td><span class="pcity">${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span></span></td><td>${isFinite(r.sell.vol) ? `${liqDot(r.sell.vol)}${nf0.format(r.sell.vol)}` : `<span class="empty">—</span>`}</td><td><b class="${cls}">${fmtSigned(r.profit)}</b></td><td><b style="color:${levelColor(r.margin, r.profit, c0.m)}">${nf0.format(r.margin * 100)}%</b></td><td class="c-stack"><b class="${cls}">${fmtBig(r.profit * STACK)}</b></td><td class="c-spark">${potSpark(r)}</td>`
-        : `<td colspan="7"><span class="empty">нет цен: ${esc([...r.ing.filter((x) => !x.o).map((x) => itemLabel(x.id)), r.sell ? "" : "продажа"].filter(Boolean).join(", "))}</span></td>`) + `</tr>`
-      + `<tr class="det"${open ? "" : " hidden"}><td colspan="8">${open ? craftDet(K, r) : ""}</td></tr>`;
+      + (r.ok ? `<td><b>${fmt(r.sell.price)}${r.sell.manual ? MSTAR : ""}</b></td><td><span class="pcity">${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span></span></td><td>${isFinite(r.sell.vol) ? `${liqDot(r.sell.vol)}${nf0.format(r.sell.vol)}` : `<span class="empty">—</span>`}</td><td><b class="${cls}">${fmtSigned(r.profit)}</b></td><td><b style="color:${levelColor(r.margin, r.profit, c0.m)}">${nf0.format(r.margin * 100)}%</b></td>${foc ? `<td><b>${fmt(r.perPoint)}</b></td>` : ""}<td class="c-stack"><b class="${cls}">${fmtBig(r.profit * STACK)}</b></td><td class="c-spark">${potSpark(r)}</td>`
+        : `<td colspan="${NCOL - 1}"><span class="empty">нет цен: ${esc([...r.ing.filter((x) => !x.o).map((x) => itemLabel(x.id)), r.sell ? "" : "продажа"].filter(Boolean).join(", "))}</span></td>`) + `</tr>`
+      + `<tr class="det"${open ? "" : " hidden"}><td colspan="${NCOL}">${open ? craftDet(K, r) : ""}</td></tr>`;
     m += `<section class="panel card${open ? " open" : ""}" tabindex="0" data-key="${r.id}" aria-expanded="${open}"><div class="card-h">${fishIcon(r.id, 42)}<div class="iname"><b>${esc(itemLabel(r.id))}</b><small>${craftName(r.id)} · ${r.out} шт. за крафт</small></div>${favBtn(r.id)}${r.ok ? `<b style="color:${levelColor(r.margin, r.profit, c0.m)};font-size:18px">${nf0.format(r.margin * 100)}%</b>` : ""}</div>`
-      + (r.ok ? `<div class="m-line"><span class="k">Продажа</span>${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span><b>${fmt(r.sell.price)}</b></div><div class="m-line"><span class="k">За 1 шт.</span><b class="${cls}">${fmtSigned(r.profit)}</b></div><div class="m-line"><span class="k">14 дней</span>${potSpark(r)}</div>`
+      + (r.ok ? `<div class="m-line"><span class="k">Продажа</span>${cityHtml(r.sell.city)}<span class="age">${srcAge(r.sell)}</span><b>${fmt(r.sell.price)}</b></div><div class="m-line"><span class="k">За 1 шт.</span><b class="${cls}">${fmtSigned(r.profit)}</b></div>${foc ? `<div class="m-line"><span class="k">За очко фокуса</span><b>${fmt(r.perPoint)}</b></div>` : ""}<div class="m-line"><span class="k">14 дней</span>${potSpark(r)}</div>`
         : `<div class="m-line"><span class="k">не хватает цен</span></div>`) + `<div class="card-det"${open ? "" : " hidden"}>${open ? craftDet(K, r) : ""}</div></section>`;
   }
   const tbl = $(`${k0}-table`), cards = $(`${k0}-cards`);
-  tbl.innerHTML = h + "</tbody>";
+  tbl.innerHTML = h + "</tbody>"; tbl.classList.toggle("foc", foc);
   cards.innerHTML = m;
   tbl.querySelectorAll("[data-sort]").forEach((b) => b.addEventListener("click", () => {
-    const k = b.dataset.sort; S[k0 + "Dir"] = crS(K, "Sort") === k ? -dir : -1; S[k0 + "Sort"] = k; save(); renderCraft(K);
+    const k = b.dataset.sort; S[k0 + "Dir"] = sort === k ? -dir : -1; S[k0 + "Sort"] = k; save(); renderCraft(K);
   }));
   const byKey = Object.fromEntries(shown.map((r) => [r.id, r]));
   const toggle = (el) => {
