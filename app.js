@@ -79,8 +79,9 @@ const S = {
   view: "refine",
   pFams: ["stone", "fiber"], pTiers: [5, 6, 7, 8], pKind: "all", pEnchs: [0], pMode: "order", pMat: "resale", pItem: null,
   rFams: [...FAMS], rTiers: [5, 6, 7, 8], rEnchs: [0], rOnlyPlus: false, rSort: "margin", rTop: "margin", shopStacks: 1, limits: {},
-  cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false,
-  // «Еда»: mealFee — плата на станке за 100 еды, mealVol — прятать блюда с продажами меньше этого числа в день
+  cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false, potFee: "500", potVol: "",
+  // potFee / mealFee — плата на станке за 100 еды, у каждой вкладки своя (у переработки — settings.food);
+  // potVol / mealVol — прятать то, что продаётся меньше этого числа в день
   mealWhere: "caer", mealFocus: false, mealPlus: false, mealTiers: [1, 2, 3, 4, 5, 6, 7, 8], mealEnchs: [0, 1, 2, 3], mealSort: "margin", mealDir: -1, mealTop: "margin", mealFav: false, mealFee: "500", mealVol: "100",
   // избранное и цены, введённые вручную: manual["сервер|id"][город] = { s: [цена лота, время], b: [цена ордера, время] }
   fav: [], manual: {}, favInc: "ask", favSide: "both", favKind: "all", favTiers: [2, 3, 4, 5, 6, 7, 8], favMan: false, favTol: "", roadHist: [],
@@ -89,7 +90,7 @@ const S = {
 for (const f of FAMS) S.calc[f] = emptyCalc();
 function emptyCalc() { const o = {}; for (const t of REFINE_TIERS) o[t] = { raw: null, prev: null, sell: null, own: false, note: {} }; return o; }
 
-const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
+const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "potFee", "potVol", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved) {
@@ -2007,11 +2008,20 @@ function renderCityGrid() {
     st[side] = next; rPick.clear(); save(); rerenderAll();
   }));
 }
-// подсказка под платой станции: сколько это серебра за 1 шт. по тирам
+// станок переработки: одно значение на «Ценах», «Переработке» и «Порогах» — там считается один и тот же крафт.
+// У «Зелий» и «Еды» свои поля
 function foodHint() {
-  const f = num(S.settings.food) || 0, el = $("s-food-hint"); if (!el) return;
-  el.textContent = f > 0 ? `За 1 материал .0: ${[4, 5, 6, 7, 8].map((t) => `T${t} — ${fmt(stationFee(t, 0, { food: f }))}`).join(", ")}. Зачарование .1/.2/.3 — ×2/×4/×8, у камня не меняется`
-    : "Написана на станке. Сайт сам посчитает плату для каждого тира";
+  const f = num(S.settings.food) || 0;
+  const tip = "Плата, которая написана на станке переработки: серебро за 100 еды. Общая для «Цен», «Переработки» и «Порогов»." + (f > 0
+    ? ` За 1 материал .0: ${[4, 5, 6, 7, 8].map((t) => `T${t} — ${fmt(stationFee(t, 0, { food: f }))}`).join(", ")}. Зачарование .1/.2/.3 — ×2/×4/×8, у камня не меняется` : " Сайт сам посчитает плату для каждого тира");
+  document.querySelectorAll("[data-stfood]").forEach((el) => { if (el !== document.activeElement) el.value = S.settings.food || ""; el.closest("label").title = tip; });
+}
+function bindFood() {
+  document.querySelectorAll("[data-stfood]").forEach((el) => {
+    el.addEventListener("change", () => { const v = el.value.trim(); S.settings.food = v === "" ? 0 : Math.max(0, num(v) || 0); save(); foodHint(); rerenderAll(); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter") el.blur(); });
+  });
+  foodHint();
 }
 function bindSettings() {
   const st = S.settings;
@@ -2021,13 +2031,13 @@ function bindSettings() {
     el.addEventListener("change", () => { st.tabs = { ...st.tabs, [v]: el.checked }; save(); applyTabs(); if (!el.checked && S.view === v) location.hash = "refine"; if (v === "fav") rerenderAll(); });
   }
   $("s-mode").value = st.mode; $("s-age").value = st.age; $("s-pick").value = st.pick || "mid";
-  $("s-rrr").value = st.rrr; $("s-rrrc").value = st.rrrc; $("s-fee").value = st.fee; $("s-food").value = st.food ?? 0; foodHint();
+  $("s-rrr").value = st.rrr; $("s-rrrc").value = st.rrrc; $("s-fee").value = st.fee; bindFood();
   $("s-margin").value = st.margin; $("s-buffer").value = st.buffer; $("s-relist").value = st.relist ?? 0; $("s-buy").value = st.order ? "order" : "now";
   $("s-bfam").value = st.bonusFam || ""; $("s-bpct").value = String(st.bonusPct || 10);
   ["s-m1", "s-m2", "s-m3"].forEach((id, i) => ($(id).value = st.m[i]));
   const on = (id, fn, ev = "input") => $(id).addEventListener(ev, (e) => { fn(e.target); save(); rerenderAll(); });
   on("s-rrr", (el) => (st.rrr = el.value), "change"); on("s-rrrc", (el) => (st.rrrc = el.value));
-  on("s-fee", (el) => (st.fee = el.value), "change"); on("s-food", (el) => { st.food = el.value; foodHint(); });
+  on("s-fee", (el) => (st.fee = el.value), "change");
   on("s-margin", (el) => (st.margin = el.value)); on("s-buffer", (el) => (st.buffer = el.value)); on("s-relist", (el) => (st.relist = el.value));
   on("s-buy", (el) => (st.order = el.value === "order"), "change"); on("s-age", (el) => (st.age = el.value));
   on("s-mode", (el) => (st.mode = el.value), "change");
@@ -2231,6 +2241,8 @@ const MEAL_RRR = { caer: [0.248, 0.479], city: [0.152, 0.435] };
 const isRareAlch = (id) => id.includes("_ALCHEMY_RARE_") || MEAL_NORET.includes(id);
 const potTier = (id) => +id[1];
 const POT_TIERS = [2, 3, 4, 5, 6, 7, 8], MEAL_TIERS = [1, 2, 3, 4, 5, 6, 7, 8], MEAL_ENCHS = [0, 1, 2, 3];
+// ценность 1 зелья — от неё плата станка: каждая трава, молоко, масло и алкоголь — по 40, редкий ингредиент — 0
+const potValue = (ing, out) => ing.reduce((a, [i, n]) => a + (i.includes("_ALCHEMY_RARE_") ? 0 : n * 40), 0) / out;
 const craftEnch = (id) => +((/@(\d)$/.exec(id) || [0, 0])[1]);
 // сортировка таблицы: по марже, прибыли с 1 шт. или объёму продаж в день
 const CRAFT_SORT = { margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) => (isFinite(r.sell.vol) ? r.sell.vol : -1) };
@@ -2239,10 +2251,10 @@ const CRAFT_SORT = { margin: (r) => r.margin, profit: (r) => r.profit, vol: (r) 
 const CR = {
   pot: { k: "pot", recs: POTS, tiers: POT_TIERS, enchs: null, rrr: POT_RRR, where: [["brec", "Брецилиэн +15%"], ["city", "другой город"]], whereLbl: "Где варишь", tag: "_POTION_",
     pick: new Map(), open: new Set(), fold: { open: false },
-    w: { one: "Зелье", gen: "зелья", none: "ни одно зелье не выходит", other: "Других зелий", plus: "Нет зелий", favNo: "зелий", favSel: "избранных зелий", add: "их" } },
+    w: { one: "Зелье", hide: "зелья", gen: "зелья", none: "ни одно зелье не выходит", other: "Других зелий", plus: "Нет зелий", favNo: "зелий", favSel: "избранных зелий", add: "их" } },
   meal: { k: "meal", recs: MEALS, tiers: MEAL_TIERS, enchs: MEAL_ENCHS, rrr: MEAL_RRR, where: [["caer", "Карлеон +15%"], ["city", "другой город"]], whereLbl: "Где готовишь", tag: "_MEAL_",
     pick: new Map(), open: new Set(), fold: { open: false },
-    w: { one: "Блюдо", gen: "блюда", none: "ни одно блюдо не выходит", other: "Других блюд", plus: "Нет блюд", favNo: "блюд", favSel: "избранных блюд", add: "их" } },
+    w: { one: "Блюдо", hide: "блюда", gen: "блюда", none: "ни одно блюдо не выходит", other: "Других блюд", plus: "Нет блюд", favNo: "блюд", favSel: "избранных блюд", add: "их" } },
 };
 const crOf = (id) => (id.includes("_MEAL_") ? CR.meal : CR.pot);
 const crS = (K, f) => S[K.k + f];
@@ -2258,9 +2270,9 @@ function craftRows(K, usePick = true, only = null) {
   const c = calcSettings(), [r0, rf] = crRrr(K), r = crS(K, "Focus") ? rf : r0;
   // один ингредиент стоит в десятках рецептов — цену подбираем один раз за расчёт
   const memo = new Map(), buy = (i) => { if (!memo.has(i)) memo.set(i, pickBuy(i)); return memo.get(i); };
-  const foodFee = K.k === "meal" ? num(S.mealFee) || 0 : 0;
+  const foodFee = num(crS(K, "Fee")) || 0; // только поле этой вкладки, не станок переработки
   return (only ? K.recs.filter((x) => only.has(x[0])) : K.recs).map(([id, F, out, ing, val]) => {
-    const pk = usePick ? K.pick.get(id) : null, st = foodFee / 100 * NUTRITION * (val || 0); // плата станции за 1 шт.
+    const pk = usePick ? K.pick.get(id) : null, st = foodFee / 100 * NUTRITION * (val ?? potValue(ing, out)); // плата станции за 1 шт.
     const parts = ing.map(([i, n]) => ({ id: i, n, o: potIngQuote(i, pk && pk.ing && pk.ing[i], buy(i)) }));
     const sell = (pk && pk.sell && sellIn(id, pk.sell)) || pickSell(id);
     if (parts.some((x) => !x.o) || !sell) return { id, ing: parts, sell, ok: false, custom: !!pk };
@@ -2461,9 +2473,9 @@ function openCraftRow(K, id) {
 const renderPot = () => renderCraft(CR.pot), renderMeal = () => renderCraft(CR.meal);
 function renderCraft(K) {
   const k0 = K.k, key = CRAFT_SORT[crS(K, "Sort")], dir = crS(K, "Dir"), tiers = crS(K, "Tiers"), enchs = K.enchs && crS(K, "Enchs");
-  const favOnly = crS(K, "Fav") && viewOn("fav"), minVol = K.k === "meal" ? num(S.mealVol) || 0 : 0;
+  const favOnly = crS(K, "Fav") && viewOn("fav"), minVol = num(crS(K, "Vol")) || 0;
   const match = (r) => tiers.includes(potTier(r.id)) && (!enchs || enchs.includes(craftEnch(r.id))) && (!favOnly || S.fav.includes(r.id));
-  // «Продажи от»: блюд больше двухсот, половину почти никто не покупает. Раскрытую строку не прячем
+  // «Продажи от»: прячем то, что почти никто не покупает. Раскрытую строку не прячем
   const sells = (r) => !minVol || K.open.has(r.id) || (r.sell && isFinite(r.sell.vol) && r.sell.vol >= minVol);
   const matched = craftRows(K).filter(match), all = matched.filter(sells), few = matched.length - all.length;
   const rows = all.sort((a, b) => (a.ok !== b.ok ? (a.ok ? -1 : 1) : !a.ok ? 0 : dir * (key(a) - key(b)) || b.margin - a.margin));
@@ -2477,7 +2489,7 @@ function renderCraft(K) {
     + (K.enchs ? `<span class="fsum">Зачарование</span><span class="chips" data-penchs></span>` : "")
     + `<span class="cr-num"><span class="fsum">${K.whereLbl}</span>${seg("Where", K.where)}</span>`
     + `<span class="cr-num"><span class="fsum">Фокус</span>${seg("Focus", [["false", "без фокуса"], ["true", "с фокусом"]])}</span>`
-    + (k0 === "meal" ? numF("Fee", "Станок", "Плата, которая написана на станке: серебро за 100 еды. Уже входит в себестоимость", "за 100 еды") + numF("Vol", "Продажи от", "Прятать блюда, которых в городе продажи покупают меньше этого числа в день, и те, по которым нет данных о продажах. 0 — показывать все", "в день") : "")
+    + numF("Fee", "Станок", "Плата, которая написана на станке: серебро за 100 еды. Уже входит в себестоимость", "за 100 еды") + numF("Vol", "Продажи от", `Прятать ${K.w.hide}, которых в городе продажи покупают меньше этого числа в день, и те, по которым нет данных о продажах. 0 — показывать все`, "в день")
     + sw("Plus", "Только в плюсе") + (viewOn("fav") ? sw("Fav", "Только избранное") : "")
     + pickSeg()
     + `<span class="k">возврат ${fmtPct(crS(K, "Focus") ? rf : r0)}</span>`
