@@ -2152,6 +2152,9 @@ const FISH_COMMON_YIELD = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 6, 6: 8, 7: 10, 8: 14 }, 
 const FISH_RARE = ["FRESHWATER_FOREST", "FRESHWATER_MOUNTAIN", "FRESHWATER_HIGHLANDS", "FRESHWATER_STEPPE", "FRESHWATER_SWAMP", "FRESHWATER_AVALON", "FRESHWATER_DRAGON_AREA", "SALTWATER_ALL"];
 // соус: сколько разделанной рыбы и водорослей
 const SAUCES = [["T1_FISHSAUCE_LEVEL1", 15, 1], ["T1_FISHSAUCE_LEVEL2", 45, 3], ["T1_FISHSAUCE_LEVEL3", 135, 9]];
+// наживка: сколько дождевых червей уходит на 1 шт. (рецепты из игровых данных)
+const WORM = "T1_WORM", BAITS = [["T1_FISHINGBAIT", 1], ["T3_FISHINGBAIT", 5], ["T5_FISHINGBAIT", 25]];
+const WORM_MKT = [WORM, ...BAITS.map((x) => x[0])];
 function fishGroups() {
   const tiers = Object.keys(FISH_COMMON_YIELD).map(Number);
   const rare = [];
@@ -2163,7 +2166,7 @@ function fishGroups() {
     { name: "Редкая", rows: rare },
   ];
 }
-const fishIds = () => [...fishGroups().flatMap((g) => g.rows.map((r) => r.id)), CHOPS, WEED, ...SAUCES.map((x) => x[0])];
+const fishIds = () => [...fishGroups().flatMap((g) => g.rows.map((r) => r.id)), CHOPS, WEED, ...SAUCES.map((x) => x[0]), ...WORM_MKT];
 function fishIcon(id, size = 40) {
   // у добычи и жетонов (TREASURE_…, QUESTITEM_…) тира в названии нет
   const m = /^T(\d)/.exec(id), t = m ? m[1] : "";
@@ -2221,14 +2224,12 @@ function bindFishPick(root) {
       else if (e.key === "F2") { e.preventDefault(); potEdit(el, renderFish); }
     });
   });
-  root.querySelectorAll("[data-fpreset]").forEach((b) => b.addEventListener("click", () => { for (const k in fishPick) delete fishPick[k]; renderFish(); }));
+  root.querySelectorAll("[data-fpreset]").forEach((b) => b.addEventListener("click", () => { for (const k of b.dataset.fpreset.split(",")) delete fishPick[k]; renderFish(); }));
 }
-function renderFish() {
-  const cities = sellCities(), items = FISH_MKT();
-  const chops = fishQ(CHOPS), weed = fishQ(WEED), cp = chops ? chops.price : NaN;
-  const own = S.fishWeed === "own", wp = own ? 0 : weed ? weed.price : NaN, rr = S.fishRR ? FISH_RR : 0;
+// таблица «товар × город»: на ноутбуке одна общая, на телефоне — карточка на товар
+function fishMktTable(items) {
+  const cities = sellCities();
   const topOf = (id) => topSellCity(cities.map((c) => ({ c, o: sellIn(id, c) })).filter((x) => x.o).sort((a, b) => b.o.price - a.o.price));
-  // 1) таблица «товар × город»
   let t = `<table class="fmx"><thead><tr><th scope="col"></th>${cities.map((c) => `<th scope="col">${cityBadge(c)}</th>`).join("")}</tr></thead><tbody>`;
   let mm = "";
   for (const id of items) {
@@ -2237,8 +2238,37 @@ function renderFish() {
     mm += `<div class="fm-card"><div class="fm-n">${fishIcon(id, 30)}<b>${esc(itemLabel(id))}</b></div><table class="fmx fmx-m"><tbody>`
       + cities.map((c) => `<tr><th scope="row">${cityBadge(c)}</th>${fishMktCell(id, c, useC, topC)}</tr>`).join("") + `</tbody></table></div>`;
   }
-  t += `</tbody></table>`;
-  const picked = Object.keys(fishPick).length;
+  return `<div class="fm-desk">${t}</tbody></table></div><div class="fm-mob">${mm}</div>`;
+}
+const fishReset = (items) => (items.some((id) => fishPick[id]) ? `<button type="button" class="btn ghost" data-fpreset="${items.join(",")}">↺ Сбросить выбор</button>` : "");
+// строка сравнения «что сделать»: gain == null — база (продать как есть)
+function fishOpt({ id, name, sub, where, val, gain, base, win }) {
+  return `<div class="b-line fs-line${win ? " fs-win" : ""}"><span class="b-lbl">${fishIcon(id, 34)} <span>${name}<small class="age"> ${sub}</small></span></span>`
+    + `<span class="b-where">${where}</span><span class="fs-v"><b class="b-val">${isFinite(val) ? fmtBig(val).replace(/^\+/, "") : "—"}</b>`
+    + `<small class="${gain == null ? "age" : gain > 0 ? "pos" : "neg"}">${gain == null ? "база для сравнения" : isFinite(gain) ? `${fmtSigned(gain / 1000)} тыс. · ${fmtPct(gain / base, true)} к продаже` : ""}</small></span></div>`;
+}
+const fishWhere = (o) => (o ? `${cityHtml(o.city)}<span class="age">${fmt(o.price)} · ${srcAge(o)}${isFinite(o.vol) ? ` · ~${nf0.format(o.vol)}/день` : ""}</span>` : `<span class="empty">нет цены</span>`);
+// черви: продать как есть или сделать наживку. Победителем не бывает наживка, о продажах которой нет данных
+function wormPanels() {
+  const N = 1000, w = fishQ(WORM), base = w ? N * w.price : NaN;
+  const bs = BAITS.map(([id, n]) => {
+    const o = fishQ(id), cnt = N / n, val = o ? cnt * o.price : NaN, vol = o && isFinite(o.vol) ? o.vol : NaN;
+    return { id, n, o, cnt, val, vol, gain: val - base, share: cnt / vol };
+  });
+  const top = bs.filter((x) => isFinite(x.vol) && x.gain > 0).sort((a, b) => b.gain - a.gain)[0];
+  const thin = (x) => (!x.o ? "" : !isFinite(x.vol) ? ` · <span class="warn-t">нет данных о продажах</span>` : x.share > 0.3 ? ` · <span class="warn-t">${fmtPct(Math.round(x.share * 100) / 100)} дневных продаж</span>` : "");
+  const rows = fishOpt({ id: WORM, name: "Продать червей как есть", sub: `${nf0.format(N)} шт.`, where: fishWhere(w), val: base, gain: null, win: isFinite(base) && !top })
+    + bs.map((x) => fishOpt({ id: x.id, name: esc(itemLabel(x.id)), sub: `${nf0.format(x.cnt)} шт. · червей на 1 шт.: ${x.n}${x.o ? ` · ${fmt(x.o.price / x.n)} за червя` : ""}${thin(x)}`, where: fishWhere(x.o), val: x.val, gain: x.gain, base, win: x === top })).join("");
+  const verdict = !w ? "Нет цены на червей — впиши свою двойным кликом в таблице."
+    : top ? `Выгоднее всего — <b>${esc(itemLabel(top.id).toLowerCase())}</b>: ${fmtSigned(top.gain / 1000)} тыс. с каждой 1 000 червей (${fmtPct(top.gain / base, true)}).` : "Сейчас выгоднее продать червей как есть.";
+  return `<div class="panel widget fm-panel"><div class="w-head"><span class="k">Черви и наживка — цены по городам</span>${fishReset(WORM_MKT)}</div>${fishMktTable(WORM_MKT)}</div>
+    <div class="panel widget fm-panel"><div class="w-head"><span class="k">Что сделать с ${nf0.format(N)} червей</span></div>
+      <div class="b-list inset">${rows}</div>
+      <p class="k" style="margin:0">${verdict} Цены — из города, выделенного в таблице выше. Плата станка не учтена.</p></div>`;
+}
+function renderFish() {
+  const chops = fishQ(CHOPS), weed = fishQ(WEED), cp = chops ? chops.price : NaN;
+  const own = S.fishWeed === "own", wp = own ? 0 : weed ? weed.price : NaN, rr = S.fishRR ? FISH_RR : 0;
   // 2) что выгоднее сделать с 1 000 разделанной рыбы: продать как есть (с водорослями, которые ушли бы на соус) или сварить соус
   const N = 1000, rawVal = N * cp + (N / 15) * wp;
   const ss = SAUCES.map(([id, n, w]) => {
@@ -2247,23 +2277,19 @@ function renderFish() {
     return { id, n, w, o, cnt, val, gain: val - rawVal, d, perFish: d / (n * (1 - rr)) };
   });
   const bestPF = Math.max(...ss.map((x) => (isFinite(x.perFish) ? x.perFish : -Infinity)));
-  const opt = (icon, name, sub, where, val, gain, win) => `<div class="b-line fs-line${win ? " fs-win" : ""}"><span class="b-lbl">${icon} <span>${name}<small class="age"> ${sub}</small></span></span>`
-    + `<span class="b-where">${where}</span><span class="fs-v"><b class="b-val">${isFinite(val) ? fmtBig(val).replace(/^\+/, "") : "—"}</b>`
-    + `<small class="${gain == null ? "age" : gain > 0 ? "pos" : "neg"}">${gain == null ? "база для сравнения" : isFinite(gain) ? `${fmtSigned(gain / 1000)} тыс. · ${fmtPct(gain / rawVal, true)} к продаже` : ""}</small></span></div>`;
-  const qTxt = (o) => (o ? `${cityHtml(o.city)}<span class="age">${fmt(o.price)} · ${srcAge(o)}${isFinite(o.vol) ? ` · ~${nf0.format(o.vol)}/день` : ""}</span>` : `<span class="empty">нет цены</span>`);
   const winGain = Math.max(0, ...ss.map((x) => (isFinite(x.gain) ? x.gain : -Infinity)));
-  const sauceRows = opt(fishIcon(CHOPS, 34), "Продать как есть", `${nf0.format(N)} рыбы + ${nf0.format(Math.round(N / 15))} водор.`,
-      `${chops ? `рыба ${cityHtml(chops.city)} <span class="age">${fmt(cp)}</span>` : "рыба —"}${own ? "" : weed ? ` · водоросли ${cityHtml(weed.city)} <span class="age">${fmt(wp)}</span>` : ""}`, rawVal, null, winGain <= 0)
-    + ss.map((x) => opt(fishIcon(x.id, 34), esc(itemLabel(x.id)), `${nf1.format(x.cnt)} шт. · по ${x.n} рыбы + ${x.w} водор.`, qTxt(x.o), x.val, x.gain, winGain > 0 && x.gain === winGain)).join("");
+  const sauceRows = fishOpt({ id: CHOPS, name: "Продать как есть", sub: `${nf0.format(N)} рыбы + ${nf0.format(Math.round(N / 15))} водор.`,
+      where: `${chops ? `рыба ${cityHtml(chops.city)} <span class="age">${fmt(cp)}</span>` : "рыба —"}${own ? "" : weed ? ` · водоросли ${cityHtml(weed.city)} <span class="age">${fmt(wp)}</span>` : ""}`, val: rawVal, gain: null, win: winGain <= 0 })
+    + ss.map((x) => fishOpt({ id: x.id, name: esc(itemLabel(x.id)), sub: `${nf1.format(x.cnt)} шт. · по ${x.n} рыбы + ${x.w} водор.`, where: fishWhere(x.o), val: x.val, gain: x.gain, base: rawVal, win: winGain > 0 && x.gain === winGain })).join("");
   const best = winGain > 0 ? ss.find((x) => x.gain === winGain) : null;
-  $("f-widgets").innerHTML = `<div class="panel widget fm-panel"><div class="w-head"><span class="k">Цены по городам — продажа своим лотом</span>${picked ? `<button type="button" class="btn ghost" data-fpreset>↺ Сбросить выбор</button>` : ""}</div>
-      <div class="fm-desk">${t}</div><div class="fm-mob">${mm}</div>
+  $("f-widgets").innerHTML = `<div class="panel widget fm-panel"><div class="w-head"><span class="k">Цены по городам — продажа своим лотом</span>${fishReset(FISH_MKT())}</div>
+      ${fishMktTable(FISH_MKT())}
       ${MARK_LEGEND}<p class="k" style="margin:0">Под ценой — сколько продаётся в день и лучший ордер на покупку. «P80» и «медиана» — живого лота нет или он дороже обычных сделок, цена по истории. Клик по цене — считать соус по этому городу, двойной клик — вписать свою.</p></div>
     <div class="panel widget fm-panel"><div class="w-head"><span class="k">Что выгоднее сделать с ${nf0.format(N)} разделанной рыбы</span>
       <div class="fs-segs"><div class="seg" role="group" aria-label="Водоросли"><button type="button" data-weed="market" aria-pressed="${!own}" title="Водоросли по рыночной цене">водоросли по рынку</button><button type="button" data-weed="own" aria-pressed="${own}" title="Свои водоросли, не считать">свои</button></div>
       <div class="seg" role="group" aria-label="Возврат при готовке"><button type="button" data-frr="0" aria-pressed="${!rr}">без возврата</button><button type="button" data-frr="1" aria-pressed="${!!rr}" title="Возврат ресурсов при готовке в городе без бонуса">возврат 15,2%</button></div></div></div>
       <div class="b-list inset">${sauceRows}</div>
-      <p class="k" style="margin:0">Справа — сколько серебра выйдет, если продать своим лотом по ценам из таблицы. Все рецепты в одной пропорции — 15 рыбы на 1 водоросль, поэтому соусы сравниваются на одинаковом сырье.${best ? ` Выгоднее всего сейчас — <b>${esc(itemLabel(best.id))}</b>: сварить и продать по ${fmt(best.o.price)} в ${esc(best.o.city)} на <b>${fmtPct(best.gain / rawVal)}</b> выгоднее, чем продать разделанную рыбу и водоросли — ${fmtSigned(best.gain / 1000)} тыс. на каждую 1 000 рыбы.` : " Сейчас выгоднее продать рыбу и водоросли как есть."} Цены рыбы и водорослей — из города, выделенного в таблице: если ты продаёшь их в другом городе, кликни по нему. С возвратом при готовке часть рыбы возвращается, поэтому соусов выходит больше.</p></div>`;
+      <p class="k" style="margin:0">Справа — сколько серебра выйдет, если продать своим лотом по ценам из таблицы. Все рецепты в одной пропорции — 15 рыбы на 1 водоросль, поэтому соусы сравниваются на одинаковом сырье.${best ? ` Выгоднее всего сейчас — <b>${esc(itemLabel(best.id))}</b>: сварить и продать по ${fmt(best.o.price)} в ${esc(best.o.city)} на <b>${fmtPct(best.gain / rawVal)}</b> выгоднее, чем продать разделанную рыбу и водоросли — ${fmtSigned(best.gain / 1000)} тыс. на каждую 1 000 рыбы.` : " Сейчас выгоднее продать рыбу и водоросли как есть."} Цены рыбы и водорослей — из города, выделенного в таблице: если ты продаёшь их в другом городе, кликни по нему. С возвратом при готовке часть рыбы возвращается, поэтому соусов выходит больше.</p></div>${wormPanels()}`;
   $("f-widgets").querySelectorAll("[data-weed]").forEach((b) => b.addEventListener("click", () => { S.fishWeed = b.dataset.weed; save(); renderFish(); }));
   $("f-widgets").querySelectorAll("[data-frr]").forEach((b) => b.addEventListener("click", () => { S.fishRR = b.dataset.frr === "1"; save(); renderFish(); }));
   bindFishPick($("f-widgets"));
