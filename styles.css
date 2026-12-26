@@ -563,7 +563,7 @@ button.var.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .lim.mid .v,.lim.mid .cmp{color:var(--warn)}
 .bandbar .bb{width:2px;margin-left:-1px;top:-3px;height:16px;background:var(--muted);opacity:.8}
 .band-v.pos{color:var(--good)} .band-v.neg{color:var(--bad)}
-/* «Цены»: если таблица не влезает по ширине — сначала компактнее (класс tight), и только потом прячем маржу */
+/* «Цены»: если таблица не влезает по ширине — сначала компактнее (класс tight), и только потом маржа переезжает под возраст цены (pm-stack) */
 .prices.tight .iname small{display:none}
 .prices.tight .iname b{white-space:normal;max-width:150px;display:block}
 .grid.prices.tight th,.grid.prices.tight td{padding-left:6px;padding-right:6px}
@@ -594,7 +594,10 @@ button.var.on{box-shadow:inset 0 0 0 1.5px var(--accent)}
 .cg-c input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 .grid th.cityh small{display:block;font-size:10px;font-weight:500;color:var(--muted);white-space:nowrap}
 .pv .pm{margin-left:4px;font-size:10.5px;font-weight:500;opacity:.8}
-.pm-off .pv .pm{display:none}
+.pm2{display:none}
+.pm-stack .pv .pm{display:none}
+.pm-stack .pa{line-height:1.05} .pm-stack .pm2{display:block;font-size:10.5px;font-weight:600}
+.grid.prices.pm-stack .cell{grid-template-columns:auto minmax(28px,auto)}
 .legend>span.lg-colors{display:block;line-height:1.7}
 /* «Цены»: разделитель между тирами одного ресурса */
 .grid.prices tr.tstart td{border-top:2px solid color-mix(in srgb,var(--tc) 55%,var(--line))}

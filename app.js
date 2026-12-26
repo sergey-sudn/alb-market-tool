@@ -671,7 +671,7 @@ function renderPricesControls() {
        <span><span class="ptag b">покупают</span>лучший ордер на закупку. Обведён самый дешёвый: там дешевле всего купить своим ордером</span>`
     : `<span><span class="ptag s">продают</span>самый дешёвый лот. Обведён самый дешёвый: там дешевле всего купить сразу</span>
        <span><span class="ptag b">покупают</span>лучший ордер на закупку. Обведён самый дорогой: там дороже всего продать сразу</span>`;
-  $("p-legend").innerHTML += `<span class="lg-colors">Рядом с ценой — маржа, если купить по этой цене. <b>Сырьё</b> — с переработкой: материал тира ниже по обычной цене, продажа — средняя по городам «продаю» с учётом объёма, <b>материал</b> — ${S.pMat === "craft" ? "как материал для крафта тира выше (у T8 — перепродажа)" : "с перепродажей своим лотом в лучшем другом городе"}; вторая маржа — в подсказке. Цвет: <b class="g-ok">зелёный</b> — маржа ${nf0.format(calcSettings().m * 100)}% и больше, <b class="g-mid">жёлтый</b> — в плюсе, <b class="g-bad">красный</b> — в минусе. Если таблица не влезает по ширине, маржа — в подсказке</span>`;
+  $("p-legend").innerHTML += `<span class="lg-colors">Рядом с ценой — маржа, если купить по этой цене. <b>Сырьё</b> — с переработкой: материал тира ниже по обычной цене, продажа — средняя по городам «продаю» с учётом объёма, <b>материал</b> — ${S.pMat === "craft" ? "как материал для крафта тира выше (у T8 — перепродажа)" : "с перепродажей своим лотом в лучшем другом городе"}; вторая маржа — в подсказке. Цвет: <b class="g-ok">зелёный</b> — маржа ${nf0.format(calcSettings().m * 100)}% и больше, <b class="g-mid">жёлтый</b> — в плюсе, <b class="g-bad">красный</b> — в минусе. Если таблице тесно по ширине, маржа стоит под возрастом цены</span>`;
   chips($("p-mat"), [["resale", "Перепродажа"], ["craft", "Крафт тира выше"]], (v) => v === S.pMat, (v) => { S.pMat = v; save(); renderPricesControls(); renderPricesTable(); });
   chips($("p-kind"), [["all", "Всё"], ["raw", "Сырьё"], ["mat", "Материал"]], (v) => v === S.pKind, (v) => { S.pKind = v; save(); openPrices(); });
   const parts = [famsText(S.pFams), tiersText(S.pTiers)];
@@ -805,7 +805,12 @@ function limitLine(id) {
   return `<span class="lim-line" title="${esc(raw ? tip : `Для маржи ${mm}% ${L.auto ? L.auto.why : ""}: от какой цены продавать свои блоки после переработки`)}">${pre} <b>${fmt(L.lim)}</b>${L.own ? " (свой)" : ""}${isFinite(L.be) ? ` · безубыток ${fmt(L.be)}` : ""}${raw ? ` <button type="button" class="lim-edit" data-lim="${esc(id)}" aria-label="Задать свой лимит">✎</button>` : ""}</span>`;
 }
 const stoneDiv = (info) => (info && FAM[info.f].stone && info.kind === "raw" && info.e ? calcSettings(info.f).mult[info.e - 1] || 1 : 1);
-const pa = (o) => o ? `<span class="pa${o.age > maxAge() ? " old" : ""}">${fmtAge(o.age)}</span>` : `<span class="pa"></span>`;
+// возраст цены; pm2 — та же маржа, что в .pm, но под возрастом: видна, когда таблице тесно (класс pm-stack)
+const pa = (o, kind = "", M = null, city = "") => {
+  if (!o) return `<span class="pa"></span>`;
+  const r = M && !o.odd ? M.at(o, kind, city) : null;
+  return `<span class="pa${o.age > maxAge() ? " old" : ""}">${fmtAge(o.age)}${r && isFinite(r.m) ? `<small class="pm2${r.g ? " g-" + r.g : ""}">${r.m < 0 ? "−" : ""}${nf0.format(Math.abs(r.m * 100))}%</small>` : ""}</span>`;
+};
 const cityRole = (c) => { const b = S.settings.buyC.includes(c), s = S.settings.sellC.includes(c); return b && !s ? "только покупка" : s && !b ? "только продажа" : ""; };
 function renderPricesTable() {
   const groups = pricesGroups(), cities = activeCities(), tbl = $("p-table"), cards = $("p-cards");
@@ -837,7 +842,7 @@ function renderPricesTable() {
         // лучшая цена подсвечивается только там, где эта сторона сделки разрешена в «Условиях»
         const ord = S.pMode === "order", inB = S.settings.buyC.includes(c), inS = S.settings.sellC.includes(c);
         const bs = s && s.p === bestS && s.age <= maxAge() && (ord ? inS : inB), bb = b && b.p === bestB && b.age <= maxAge() && (ord ? inB : inS);
-        h += `<td><div class="cell">${pv(s, "s", bs, dv, M, c)}${pa(s)}${pv(b, "b", bb, dv, M, c)}${pa(b)}</div></td>`;
+        h += `<td><div class="cell">${pv(s, "s", bs, dv, M, c)}${pa(s, "s", M, c)}${pv(b, "b", bb, dv, M, c)}${pa(b, "b", M, c)}</div></td>`;
         if (s || b) m += `<div class="m-city">${cityHtml(c)}<span class="m-v">${pv(s, "s", bs, dv, M, c)}${pa(s)}</span><span class="m-v">${pv(b, "b", bb, dv, M, c)}${pa(b)}</span></div>`;
       }
       if (!rec) m += `<div class="m-line"><span class="k">Загружаю…</span></div>`;
@@ -874,14 +879,14 @@ function renderPricesTable() {
   rowNav(cards, ".card[data-id]", pick);
   fitMargins();
 }
-// маржа рядом с ценой — только если таблица влезает по ширине; иначе она остаётся в подсказке
+// маржа — справа от цены; если таблица не влезает по ширине, переносим её под возраст цены, но не прячем
 function fitMargins() {
   const tbl = $("p-table"), box = tbl.parentElement;
-  tbl.classList.remove("pm-off", "tight");
+  tbl.classList.remove("pm-stack", "tight");
   if (!box.offsetParent) return;
   const over = () => box.scrollWidth > box.clientWidth + 1;
   if (over()) tbl.classList.add("tight");
-  if (over()) tbl.classList.add("pm-off");
+  if (over()) tbl.classList.add("pm-stack");
 }
 let fitTimer;
 window.addEventListener("resize", () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { if (S.view === "prices") fitMargins(); }, 150); });
