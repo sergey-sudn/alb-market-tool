@@ -42,8 +42,8 @@ function matId(f, t, e = 0) {
 }
 function itemLabel(id) {
   if (typeof RU_NAMES !== "undefined" && RU_NAMES[id]) return RU_NAMES[id];
-  // зачарованная еда: «Омлет с беконом .1»
-  const en = /^(.+_MEAL_.+)@(\d)$/.exec(id);
+  // зачарованные еда и зелья: «Омлет с беконом .1»
+  const en = /^(.+_(?:MEAL|POTION)_.+)@(\d)$/.exec(id);
   if (en) return `${itemLabel(en[1])} .${en[2]}`;
   const m = /^T(\d)_([A-Z]+)(?:_LEVEL(\d)@\d)?$/.exec(id);
   if (!m) return id;
@@ -79,7 +79,7 @@ const S = {
   view: "refine",
   pFams: ["stone", "fiber"], pTiers: [5, 6, 7, 8], pKind: "all", pEnchs: [0], pMode: "order", pMat: "resale", pItem: null,
   rFams: [...FAMS], rTiers: [5, 6, 7, 8], rEnchs: [0], rOnlyPlus: false, rSort: "margin", rTop: "margin", shopStacks: 1, limits: {},
-  cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false, potFee: "500", potVol: "",
+  cFam: "stone", cTiers: [5, 6, 7, 8], calc: {}, budget: 5000000, bTier: null, fishWeed: "market", fishRR: false, fishOpen: false, potWhere: "brec", potFocus: false, potPlus: false, potTiers: [2, 3, 4, 5, 6, 7, 8], potSort: "margin", potDir: -1, potTop: "margin", potFav: false, potFee: "500", potVol: "", potEnchs: [0],
   spec: {}, // уровни специализаций: { "pot.BASE": 100, "pot.REVIVE": 100, "stone.7": 100 … }
   // potFee / mealFee — плата на станке за 100 еды, у каждой вкладки своя (у переработки — settings.food);
   // potVol / mealVol — прятать то, что продаётся меньше этого числа в день
@@ -91,7 +91,7 @@ const S = {
 for (const f of FAMS) S.calc[f] = emptyCalc();
 function emptyCalc() { const o = {}; for (const t of REFINE_TIERS) o[t] = { raw: null, prev: null, sell: null, own: false, note: {} }; return o; }
 
-const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "potFee", "potVol", "spec", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
+const KEYS = ["fishRR", "fishOpen", "j2", "buy", "bm", "roadHist", "favTol", "fav", "manual", "favInc", "favSide", "favKind", "favTiers", "favMan", "fishWeed", "potWhere", "potFocus", "potPlus", "potTiers", "potSort", "potDir", "potTop", "potFav", "potFee", "potVol", "potEnchs", "spec", "mealWhere", "mealFocus", "mealPlus", "mealTiers", "mealEnchs", "mealSort", "mealDir", "mealTop", "mealFav", "mealFee", "mealVol", "view", "pFams", "pTiers", "pKind", "pEnchs", "pMode", "pMat", "pItem", "rFams", "rTiers", "rEnchs", "rOnlyPlus", "rSort", "rTop", "shopStacks", "limits", "cFam", "cTiers", "budget", "bTier"];
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved) {
@@ -130,6 +130,7 @@ if (!S.spec || typeof S.spec !== "object" || Array.isArray(S.spec)) S.spec = {};
 if (!["margin", "profit", "vol", "focus"].includes(S.potSort)) S.potSort = "margin";
 if (S.potDir !== 1) S.potDir = -1;
 S.mealTiers = clean(S.mealTiers, [1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 3, 4, 5, 6, 7, 8]);
+S.potEnchs = clean(S.potEnchs, [0, 1, 2, 3], [0]);
 S.mealEnchs = clean(S.mealEnchs, [0, 1, 2, 3], [0, 1, 2, 3]);
 if (!["margin", "profit", "vol", "focus"].includes(S.mealSort)) S.mealSort = "margin";
 if (S.mealDir !== 1) S.mealDir = -1;
@@ -2173,7 +2174,7 @@ function fishIcon(id, size = 40) {
   const local = `images/items/${id.replace("@", "_")}.webp`, remote = `https://render.albiononline.com/v1/item/${encodeURIComponent(id)}.png?size=128&amp;quality=1`;
   return `<span class="ic t${t}" style="--s:${size}px;--tc:var(--t${t})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12c3-4 7-6 11-6 3 0 5 2 7 6-2 4-4 6-7 6-4 0-8-2-11-6z"/></svg>`
     + `<img src="${local}" data-remote="${remote}" alt="" loading="lazy" decoding="async" onload="this.previousElementSibling&&this.previousElementSibling.tagName==='svg'&&this.previousElementSibling.remove()" onerror="if(this.dataset.remote){this.src=this.dataset.remote;this.dataset.remote=''}else this.remove()">`
-    + (t ? `<span class="tier">T${t}${id.includes("_MEAL_") && id.includes("@") ? "." + id.split("@")[1] : ""}</span>` : "") + `</span>`;
+    + (t ? `<span class="tier">T${t}${/_(MEAL|POTION)_/.test(id) && id.includes("@") ? "." + id.split("@")[1] : ""}</span>` : "") + `</span>`;
 }
 // цена продажи своим лотом в лучшем городе из «продаю» — как в «Переработке»
 const fishSell = (id) => pickSell(id);
@@ -2325,6 +2326,8 @@ async function openFish(force = false) {
 // Устроены одинаково: функции ниже принимают вид крафта K (CR.pot или CR.meal) с его рецептами, возвратом и подписями
 // Рецепты — из игровых данных: [id, фокус за 1 шт. (не за крафт: сверено с игрой, 5 гигантов T7 = 5 × 1020 до скидок), зелий за крафт, [[ингредиент, кол-во]…]]
 const POTS = [["T2_POTION_HEAL",56,5,[["T2_AGARIC",8]]],["T2_POTION_ENERGY",56,5,[["T2_AGARIC",8]]],["T3_POTION_REVIVE",56,5,[["T3_COMFREY",8]]],["T3_POTION_STONESKIN",56,5,[["T3_COMFREY",8]]],["T3_POTION_SLOWFIELD",56,5,[["T3_COMFREY",8]]],["T3_POTION_ACID",56,10,[["T3_ALCHEMY_RARE_DIREBEAR",1],["T3_COMFREY",16]]],["T3_POTION_MOB_RESET",56,10,[["T3_ALCHEMY_RARE_PANTHER",1],["T3_COMFREY",16]]],["T5_POTION_MOB_RESET",294,10,[["T5_ALCHEMY_RARE_PANTHER",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T2_AGARIC",12]]],["T7_POTION_MOB_RESET",1272,10,[["T7_ALCHEMY_RARE_PANTHER",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T3_COMFREY",72],["T2_AGARIC",36],["T7_ALCOHOL",36]]],["T3_POTION_CLEANSE2",56,10,[["T3_ALCHEMY_RARE_ENT",1],["T3_COMFREY",16]]],["T5_POTION_CLEANSE2",298,10,[["T5_ALCHEMY_RARE_ENT",1],["T5_TEASEL",48],["T3_COMFREY",24],["T4_BUTTER",12]]],["T7_POTION_CLEANSE2",1283,10,[["T7_ALCHEMY_RARE_ENT",1],["T7_MULLEIN",144],["T4_BURDOCK",72],["T3_COMFREY",72],["T6_BUTTER",36],["T7_ALCOHOL",36]]],["T5_POTION_ACID",294,10,[["T5_ALCHEMY_RARE_DIREBEAR",1],["T5_TEASEL",48],["T4_BURDOCK",24],["T4_MILK",12]]],["T7_POTION_ACID",1296,10,[["T7_ALCHEMY_RARE_DIREBEAR",1],["T7_MULLEIN",144],["T6_FOXGLOVE",72],["T6_ALCOHOL",72],["T6_MILK",36],["T7_ALCOHOL",36]]],["T4_POTION_BERSERK",56,10,[["T3_ALCHEMY_RARE_WEREWOLF",1],["T4_BURDOCK",16]]],["T6_POTION_BERSERK",298,10,[["T5_ALCHEMY_RARE_WEREWOLF",1],["T6_FOXGLOVE",48],["T2_AGARIC",24],["T6_ALCOHOL",12]]],["T8_POTION_BERSERK",1307,10,[["T7_ALCHEMY_RARE_WEREWOLF",1],["T8_YARROW",144],["T3_COMFREY",72],["T6_ALCOHOL",72],["T7_ALCOHOL",36],["T8_ALCOHOL",36]]],["T8_POTION_CLEANSE",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_COOLDOWN",84,5,[["T4_BURDOCK",8],["T3_COMFREY",4]]],["T6_POTION_COOLDOWN",378,5,[["T6_FOXGLOVE",24],["T5_TEASEL",12],["T3_COMFREY",12],["T6_MILK",6]]],["T8_POTION_COOLDOWN",1272,5,[["T8_YARROW",72],["T7_MULLEIN",36],["T5_TEASEL",36],["T8_MILK",18],["T8_ALCOHOL",18]]],["T4_POTION_ENERGY",210,5,[["T4_BURDOCK",24],["T4_MILK",6]]],["T6_POTION_ENERGY",768,5,[["T6_FOXGLOVE",72],["T6_MILK",18],["T6_ALCOHOL",18]]],["T4_POTION_GATHER",61,10,[["T3_ALCHEMY_RARE_ELEMENTAL",1],["T4_BUTTER",16]]],["T6_POTION_GATHER",310,10,[["T5_ALCHEMY_RARE_ELEMENTAL",1],["T6_BUTTER",48],["T6_FOXGLOVE",24],["T5_TEASEL",12]]],["T8_POTION_GATHER",1319,10,[["T7_ALCHEMY_RARE_ELEMENTAL",1],["T8_BUTTER",144],["T8_YARROW",72],["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T8_ALCOHOL",36]]],["T4_POTION_HEAL",210,5,[["T4_BURDOCK",24],["T3_EGG",6]]],["T6_POTION_HEAL",768,5,[["T6_FOXGLOVE",72],["T5_EGG",18],["T6_ALCOHOL",18]]],["T4_POTION_LAVA",56,10,[["T3_ALCHEMY_RARE_IMP",1],["T4_MILK",16]]],["T6_POTION_LAVA",294,10,[["T5_ALCHEMY_RARE_IMP",1],["T6_MILK",48],["T6_FOXGLOVE",24],["T3_EGG",12]]],["T8_POTION_LAVA",1272,10,[["T7_ALCHEMY_RARE_IMP",1],["T8_MILK",144],["T8_YARROW",72],["T7_MULLEIN",72],["T5_EGG",36],["T8_ALCOHOL",36]]],["T4_POTION_LIFEWARD",56,10,[["T4_ALCHEMY_RARE_DRAGONAREA",1],["T4_BURDOCK",16]]],["T6_POTION_LIFEWARD",294,10,[["T6_ALCHEMY_RARE_DRAGONAREA",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T2_AGARIC",12]]],["T8_POTION_LIFEWARD",1296,10,[["T8_ALCHEMY_RARE_DRAGONAREA",1],["T8_YARROW",144],["T7_MULLEIN",72],["T5_TEASEL",72],["T2_AGARIC",36],["T8_ALCOHOL",36]]],["T5_POTION_REVIVE",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_REVIVE",1020,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_SLOWFIELD",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T5_EGG",6]]],["T7_POTION_SLOWFIELD",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T5_EGG",18],["T7_ALCOHOL",18]]],["T5_POTION_STONESKIN",294,5,[["T5_TEASEL",24],["T4_BURDOCK",12],["T4_MILK",6]]],["T7_POTION_STONESKIN",1272,5,[["T7_MULLEIN",72],["T6_FOXGLOVE",36],["T4_BURDOCK",36],["T6_MILK",18],["T7_ALCOHOL",18]]],["T4_POTION_TORNADO",56,10,[["T3_ALCHEMY_RARE_EAGLE",1],["T4_BURDOCK",16]]],["T6_POTION_TORNADO",294,10,[["T5_ALCHEMY_RARE_EAGLE",1],["T6_FOXGLOVE",48],["T5_TEASEL",24],["T3_EGG",12]]],["T8_POTION_TORNADO",1296,10,[["T7_ALCHEMY_RARE_EAGLE",1],["T8_YARROW",144],["T7_MULLEIN",72],["T7_ALCOHOL",72],["T5_EGG",36],["T8_ALCOHOL",36]]]];
+POTS.push(...POTS_ENCH); // .1–.3 — из potions.js
+const ESSENCE = "T1_ALCHEMY_COMMON"; // редкие останки: 1/3/9 шт. на экстракт для .1/.2/.3
 // возврат при алхимии: Брецилиэн даёт +15% к крафту зелий (бонус производства 0,18 + 0,15), фокус — ещё +0,59
 const POT_RRR = { brec: [0.248, 0.479], city: [0.152, 0.435] };
 // еда: +15% даёт только Карлеон (craftingmodifiers.json)
@@ -2332,7 +2335,7 @@ const MEAL_RRR = { caer: [0.248, 0.479], city: [0.152, 0.435] };
 // редкие алхимические ингредиенты и авалонская энергия при крафте не возвращаются (в рецептах maxreturnamount = 0)
 const isRareAlch = (id) => id.includes("_ALCHEMY_RARE_") || MEAL_NORET.includes(id);
 const potTier = (id) => +id[1];
-const POT_TIERS = [2, 3, 4, 5, 6, 7, 8], MEAL_TIERS = [1, 2, 3, 4, 5, 6, 7, 8], MEAL_ENCHS = [0, 1, 2, 3];
+const POT_TIERS = [2, 3, 4, 5, 6, 7, 8], MEAL_TIERS = [1, 2, 3, 4, 5, 6, 7, 8], CRAFT_ENCHS = [0, 1, 2, 3];
 // ценность 1 зелья — от неё плата станка: каждая трава, молоко, масло и алкоголь — по 40, редкий ингредиент — 0
 const potValue = (ing, out) => ing.reduce((a, [i, n]) => a + (i.includes("_ALCHEMY_RARE_") ? 0 : n * 40), 0) / out;
 const craftEnch = (id) => +((/@(\d)$/.exec(id) || [0, 0])[1]);
@@ -2341,17 +2344,18 @@ const CRAFT_SORT = { focus: (r) => (isFinite(r.perPoint) ? r.perPoint : -1e9), m
 // pick[id] = { ing: { [ингредиент]: город }, sell: город } — свой выбор городов в деталях; open — раскрытые строки.
 // Живут, пока открыта страница; свой выбор сбрасывается и при «Обновить» — как в «Переработке»
 const CR = {
-  pot: { k: "pot", recs: POTS, tiers: POT_TIERS, enchs: null, rrr: POT_RRR, where: [["brec", "Брецилиэн +15%"], ["city", "другой город"]], whereLbl: "Где варишь", tag: "_POTION_",
+  pot: { k: "pot", recs: POTS, tiers: POT_TIERS, enchs: CRAFT_ENCHS, rrr: POT_RRR, where: [["brec", "Брецилиэн +15%"], ["city", "другой город"]], whereLbl: "Где варишь", tag: "_POTION_",
     pick: new Map(), open: new Set(), fold: { open: false },
     w: { one: "Зелье", hide: "зелья", gen: "зелья", none: "ни одно зелье не выходит", other: "Других зелий", plus: "Нет зелий", favNo: "зелий", favSel: "избранных зелий", add: "их" } },
-  meal: { k: "meal", recs: MEALS, tiers: MEAL_TIERS, enchs: MEAL_ENCHS, rrr: MEAL_RRR, where: [["caer", "Карлеон +15%"], ["city", "другой город"]], whereLbl: "Где готовишь", tag: "_MEAL_",
+  meal: { k: "meal", recs: MEALS, tiers: MEAL_TIERS, enchs: CRAFT_ENCHS, rrr: MEAL_RRR, where: [["caer", "Карлеон +15%"], ["city", "другой город"]], whereLbl: "Где готовишь", tag: "_MEAL_",
     pick: new Map(), open: new Set(), fold: { open: false },
     w: { one: "Блюдо", hide: "блюда", gen: "блюда", none: "ни одно блюдо не выходит", other: "Других блюд", plus: "Нет блюд", favNo: "блюд", favSel: "избранных блюд", add: "их" } },
 };
 const crOf = (id) => (id.includes("_MEAL_") ? CR.meal : CR.pot);
 const crS = (K, f) => S[K.k + f];
 const crRrr = (K) => K.rrr[crS(K, "Where")] || Object.values(K.rrr)[0];
-const craftIds = (K) => [...new Set(K.recs.flatMap(([id, , , ing]) => [id, ...ing.map((x) => x[0])]))];
+// цены грузим только для выбранных зачарований — остальные рецепты не нужны, пока их не включили
+const craftIds = (K) => [...new Set(K.recs.filter((r) => crS(K, "Enchs").includes(craftEnch(r[0]))).flatMap(([id, , , ing]) => [id, ...ing.map((x) => x[0])]))];
 const craftName = (id) => `T${potTier(id)}${craftEnch(id) ? "." + craftEnch(id) : ""}`;
 function potIngQuote(id, city, best) {
   if (!city) return best;
@@ -2429,7 +2433,7 @@ function craftDet(K, r) {
     }).join("");
     const limTxt = lim > 0 ? `бери до <b>${fmt(lim / fee)}</b>` : be > 0 ? `до ${nf0.format(tgt * 100)}% не дотянуть` : "в плюс не выйти";
     const limTip = `Если остальные ингредиенты брать там, где дешевле всего: маржа ${nf0.format(tgt * 100)}% — до ${lim > 0 ? fmt(lim / fee) : "—"}, безубыток — до ${be > 0 ? fmt(be / fee) : "—"}${fee > 1 ? " (цена своего ордера, без сбора)" : ""}`;
-    return `<tr><th scope="row"><span class="ingn">${fishIcon(x.id, 26)}<span><b>${esc(itemLabel(x.id))}</b><small>×${x.n}${isRareAlch(x.id) ? " · без возврата" : ""}</small><small class="plim" title="${esc(limTip)}">${limTxt}</small></span>${favBtn(x.id, true)}</span></th>${cells}<td class="sum">${fmt(x.n * x.o.paid)}</td></tr>`;
+    return `<tr><th scope="row"><span class="ingn">${fishIcon(x.id, 26)}<span><b>${esc(itemLabel(x.id))}</b><small>×${x.n}${isRareAlch(x.id) ? " · без возврата" : ""}${x.id === ESSENCE ? ` · на ${nf0.format(x.n / 3 ** (craftEnch(r.id) - 1))} экстрактов` : ""}</small><small class="plim" title="${esc(limTip)}">${limTxt}</small></span>${favBtn(x.id, true)}</span></th>${cells}<td class="sum">${fmt(x.n * x.o.paid)}</td></tr>`;
   }).join("");
   const how0 = r.ing.some((x) => x.o.src === "order") ? `свой ордер (лучший ордер +1), если ордеров нет — лот. «За крафт» — сколько уйдёт на ингредиент за один крафт: цена × количество, для ордера ещё +${fmtPct(orderFee() - 1)} сбора за выставление${relists() ? " с учётом перевыставлений" : ""}` : "самый дешёвый лот. «За крафт» — цена × количество на один крафт";
   const legend = `Цена — ${how0.replace(/<[^>]+>/g, "")}. Зелёная рамка — самая выгодная цена, фиолетовая заливка — город, по которому считаем (сначала — по переключателю «Цены»: город из середины или самый выгодный). Клик по цене — считать этот ингредиент в этом городе, двойной клик — вписать свою цену (★), Enter — сохранить, Esc — отменить, пустое поле — вернуть цену с сервера. Цвет цены — какая выйдет маржа, если купить этот ингредиент по этой цене, а остальные — где дешевле всего: зелёный — твоя маржа ${nf0.format(tgt * 100)}% и выше, жёлтый — в плюсе, но меньше, красный — в минусе. «Бери до» — по какую цену ингредиент ещё даёт твою маржу; при наведении — цена безубытка. Рядом с ценой — её возраст, старше суток — жёлтым. При наведении — маржа по этой цене, обычный диапазон за неделю и объём продаж.`;
@@ -2597,7 +2601,7 @@ function renderCraft(K) {
     + (few ? `<span class="k">скрыто по продажам: ${few}</span>` : "")
     + `<span class="mob pot-sortm"><span class="fsum">Сортировка</span>${seg("Sort", [["margin", "маржа"], ["profit", "за 1 шт."], ["vol", "продажи"], ...(foc ? [["focus", "за очко"]] : [])])}</span>`;
   const pickChips = (box, f, list, items, isAll, cls) => chips(box, [["all", "Все"], ...items], (v) => (v === "all" ? isAll : crS(K, f).includes(v) && !isAll),
-    (v) => { S[k0 + f] = v === "all" ? [...list] : isAll ? [v] : toggleIn(crS(K, f), v, list); save(); renderCraft(K); }, cls);
+    (v) => { S[k0 + f] = v === "all" ? [...list] : isAll ? [v] : toggleIn(crS(K, f), v, list); save(); if (f === "Enchs") openCraft(K); else renderCraft(K); }, cls);
   pickChips(ctrl.querySelector("[data-ptiers]"), "Tiers", K.tiers, tierItems(K.tiers), allT, (v) => (v === "all" ? "" : tierCls(v)));
   if (K.enchs) pickChips(ctrl.querySelector("[data-penchs]"), "Enchs", K.enchs, K.enchs.map((e) => [e, `.${e}`]), allE);
   ctrl.querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", () => { const f = b.dataset.pk; S[k0 + f] = f === "Focus" ? b.dataset.v === "true" : b.dataset.v; if (f === "Sort") S[k0 + "Dir"] = -1; save(); renderCraft(K); }));
@@ -2676,8 +2680,8 @@ function favKind(id) {
 // T1 (морковь, водоросли, соусы) и предметы без тира — вместе с T2: отдельной кнопки у них нет
 const favTier = (id) => Math.max(2, +(/^T(\d)/.exec(id) || [0, 0])[1]);
 const potRecipe = (id) => crOf(id).recs.find((p) => p[0] === id);
-// рецепты, где нужен ингредиент; еду учитываем, только если её вкладка включена
-const recsWith = (id) => [...POTS, ...(viewOn("meal") ? MEALS : [])].filter((p) => p[3].some((x) => x[0] === id));
+// рецепты, где нужен ингредиент: еду — только если её вкладка включена, зачарования — только выбранные в её фильтре
+const recsWith = (id) => [...POTS, ...(viewOn("meal") ? MEALS : [])].filter((p) => p[3].some((x) => x[0] === id) && crS(crOf(p[0]), "Enchs").includes(craftEnch(p[0])));
 // расчёт всех зелий и блюд, которые нужны «Избранному»
 function favCrafts(ids = S.fav) {
   const need = new Set(ids.flatMap((id) => { const k = favKind(id); return isCraft(k) ? [id] : k === "ing" ? recsWith(id).map((p) => p[0]) : []; }));

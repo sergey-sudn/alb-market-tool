@@ -379,5 +379,6 @@ const RU_NAMES = {
 "T5_ALCHEMY_RARE_ENT": "Отличные корни хьерна",
 "T7_ALCHEMY_RARE_ENT": "Превосходные корни хьерна",
 "T8_YARROW": "Упырий тысячелистник",
-"T1_WORM":"Дождевой червь","T1_FISHINGBAIT":"Простая наживка","T3_FISHINGBAIT":"Необычная наживка","T5_FISHINGBAIT":"Особая наживка"
+"T1_WORM":"Дождевой червь","T1_FISHINGBAIT":"Простая наживка","T3_FISHINGBAIT":"Необычная наживка","T5_FISHINGBAIT":"Особая наживка",
+"T1_ALCHEMY_COMMON":"Редкие останки животных"
 };
